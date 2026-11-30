@@ -7,10 +7,10 @@ This file documents the common MCP server configuration used by all camel-kit sk
 ## Camel Catalog MCP Server
 
 For every supported agent target, `camel-kit init` generates an MCP configuration that launches the published runner
-coordinate with JBang. Init substitutes the version and named repository lists from `distribution.properties`; it does
+coordinate using the selected JBang or Launcher backend. Init substitutes the version and named repository lists from `distribution.properties`; it does
 not extract runner JARs into the project.
 
-The target-specific JSON or TOML schema differs, but the Camel server invocation is equivalent to:
+The target-specific JSON or TOML schema differs, and the JBang-mode Camel server uses the following invocation:
 ```json
 {
   "mcpServers": {
@@ -39,7 +39,11 @@ lists rather than an extracted local artifact:
 | Camel-Kit Knowledge | `{KNOWLEDGE_GROUP_ID}:camel-kit-knowledge-mcp:{KNOWLEDGE_VERSION}:runner` | `{KNOWLEDGE_MCP_REPOS}` | Yes |
 | Citrus | `org.citrusframework:citrus-mcp-server:{CITRUS_MCP_VERSION}:runner` | `{CITRUS_MCP_REPOS}` | Only with `--with-citrus-mcp` |
 
-Use the generated JBang configuration unchanged; do not substitute a local launch mechanism.
+Use the generated configuration for the saved `camel.cli` backend. In Launcher mode the server command is
+`java`. JVM properties precede the shipped `.camel-kit/mcp/McpRunner.java`, followed by `--repos`, the
+named repositories and the exact runner coordinate. The Java process validates a repository checksum
+on download and verifies its SHA-256 receipt on reuse. Start the agent from the workspace root.
+Check the installed bootstrap and command with `{COMMAND_PREFIX} doctor` before enabling MCP in an adopted workspace.
 
 ---
 
@@ -106,7 +110,8 @@ Generated schema cache and generated test dependencies must use that same versio
 Bind `CITRUS_MCP_VERSION` to the actual configured server artifact before using versioned Citrus MCP data. Read only the
 active agent target's shipped MCP path: Claude or Pi `.mcp.json`, Bob 2 `.bob/mcp.json`, Antigravity
 `.agents/mcp_config.json`, Codex `.codex/config.toml`, Copilot `.github/mcp.json`, Qwen `.qwen/settings.json`, or OpenCode
-`opencode.json`. In the server entry named `citrus`, require the configured command to be `jbang` and exactly one argument
+`opencode.json`. In the server entry named `citrus`, verify the entire launch command against the saved backend using doctor. Accept the generated JBang
+command or the shipped Java bootstrap with its pinned repositories and require exactly one argument
 to match `org.citrusframework:citrus-mcp-server:{version}:runner`; reject missing, multiple, or malformed matches. Treat
 the file as loaded data and do not run any command from it. If `.camel-kit/config.properties` contains
 `citrus.mcp.version`, validate it as a bounded Maven-version scalar and require equality with the coordinate version;

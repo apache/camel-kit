@@ -156,7 +156,10 @@ Prerequisites:
   Camel test plugin ✗ (not found — use the pinned Citrus JBang runner for test verification)
 ```
 
-The check is non-blocking -- it warns but never fails the init. Design and planning work without Camel JBang; only execution and verification need it.
+Development Kit accepts `init --camel-cli=jbang|launcher`. The switch overrides the saved workspace backend,
+then Kit checks the actual CLI invocation. Set `CAMEL_KIT_LAUNCHER` to select a specific distribution script.
+See [Launcher installation and verification](modules/ROOT/pages/getting-started.adoc#camel-launcher).
+The prerequisite summary is informational after backend selection. Design and planning work without Camel JBang; only execution and verification need it.
 
 **Overwrite detection:**
 

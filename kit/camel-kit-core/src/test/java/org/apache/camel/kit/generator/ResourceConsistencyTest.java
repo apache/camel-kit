@@ -1381,7 +1381,7 @@ class ResourceConsistencyTest {
     private static String runScriptCommand(String guide) {
         Matcher block = Pattern.compile("```bash\\n(.*?)```", Pattern.DOTALL).matcher(guide);
         while (block.find()) {
-            if (block.group(1).contains("jbang camel@apache/camel run")) {
+            if (block.group(1).contains("\"$jbang\" camel@apache/camel run")) {
                 return block.group(1);
             }
         }
@@ -1691,7 +1691,7 @@ class ResourceConsistencyTest {
         assertTrue(execute.contains("Do not run a smoke/build command here"));
         assertFalse(execute.contains("3. Run the smoke test"));
         assertTrue(verify.contains("Spring Boot/Quarkus Phase 1 runs only when both Maven and the JDK"));
-        assertTrue(verify.contains("Main Phase 1 runs only when both JBang and the JDK"));
+        assertTrue(verify.contains("Main Phase 1 needs the selected backend and a JDK"));
         assertTrue(verify.contains("inspect every preflight-approved file"));
         assertTrue(verify.contains("container-free/mock-only file"));
         assertTrue(verifySkill.contains("Maven compilation and Citrus testing retry up to 15 times"));
@@ -1767,7 +1767,7 @@ class ResourceConsistencyTest {
         assertTrue(mcpSetup.contains("\"command\": \"jbang\""));
         assertTrue(mcpSetup.contains("\"--repos\", \"{CAMEL_MCP_REPOS}\""));
         assertTrue(mcpSetup.contains("org.apache.camel:camel-jbang-mcp:{CAMEL_MCP_VERSION}:runner"));
-        assertFalse(mcpSetup.contains(".camel-kit/mcp/"));
+        assertTrue(mcpSetup.contains(".camel-kit/mcp/McpRunner.java"));
         assertFalse(mcpSetup.contains("java -jar"));
         assertTrue(routeAnalysis.contains("camel_validate_route"),
                 "camel-test route analysis must validate routes before generating tests");
@@ -1782,7 +1782,7 @@ class ResourceConsistencyTest {
         assertContainsAll(section(routeAnalysis,
                 "### 0.1 Resolve Citrus Versions",
                 "### 0.2 Use Citrus MCP Only for Matching Versions"),
-                "From the server entry named `citrus`, parse the configured JBang runner only from one exact argument matching `org.citrusframework:citrus-mcp-server:{version}:runner`",
+                "From the server entry named `citrus`, bind the checked backend's runner only from one exact argument matching `org.citrusframework:citrus-mcp-server:{version}:runner`",
                 "reject multiple, malformed, or missing matches",
                 "CITRUS_MCP_VERSION = version from the generated MCP coordinate",
                 "require it to equal `CITRUS_MCP_VERSION`; disagreement invalidates Citrus MCP use",

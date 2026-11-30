@@ -99,12 +99,50 @@ final class CodexConfigMerger {
         }
 
         if (hasBlock) {
-            return before + managedBlock + after;
+            return before + retainToolRestrictions(existing.substring(begin, end), managedBlock, citrusEnabled) + after;
         }
         return existing + (existing.endsWith(System.lineSeparator())
                 ? System.lineSeparator()
                 : System.lineSeparator() + System.lineSeparator())
                + managedBlock;
+    }
+
+    private String retainToolRestrictions(String previous, String generated, boolean citrusEnabled) throws IOException {
+        var old = Toml.parse(previous);
+        var next = Toml.parse(generated);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        for (String name : managedServers(citrusEnabled)) {
+            String key = "mcp_servers." + name;
+            TomlTable source = old.getTable(key);
+            if (source == null)
+                continue;
+            var allowed = next.getArray(key + ".enabled_tools").toList();
+            var enabled = source.get("enabled_tools") instanceof org.tomlj.TomlArray tools ? tools.toList() : allowed;
+            if (allowed.equals(enabled) && source.get("disabled_tools") == null
+                    && !Boolean.FALSE.equals(source.get("enabled"))) {
+                continue;
+            }
+            StringBuilder restrictions = new StringBuilder();
+            if (allowed.containsAll(enabled)) {
+                restrictions.append("enabled_tools = ").append(json.writeValueAsString(enabled)).append("\n");
+            }
+            if (source.get("disabled_tools") instanceof org.tomlj.TomlArray disabled
+                    && disabled.toList().stream().allMatch(String.class::isInstance)) {
+                restrictions.append("disabled_tools = ").append(json.writeValueAsString(disabled.toList()))
+                        .append("\n");
+            }
+            if (Boolean.FALSE.equals(source.get("enabled")))
+                restrictions.append("enabled = false\n");
+            String table = "[mcp_servers." + name + "]";
+            int start = generated.indexOf(table);
+            int toolsStart = generated.indexOf("enabled_tools = ", start);
+            int end = generated.indexOf('\n', toolsStart) + 1;
+            if (!allowed.containsAll(enabled)) {
+                restrictions.insert(0, generated.substring(toolsStart, end));
+            }
+            generated = generated.substring(0, toolsStart) + restrictions + generated.substring(end);
+        }
+        return generated;
     }
 
     private void validateToml(String content, String source) throws IOException {

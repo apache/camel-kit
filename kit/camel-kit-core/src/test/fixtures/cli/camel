@@ -1,0 +1,5 @@
+#!/bin/sh
+# Version-only stand-in for CLI tests that initialize a workspace.
+[ "$1" = "--version" ] || exit 1
+echo '    sun.java.command = main.CamelJBang --version' >&2
+echo '4.22.1'

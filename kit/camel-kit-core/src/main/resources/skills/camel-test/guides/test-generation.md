@@ -107,6 +107,10 @@ This prevents over-provisioning testcontainers for internal endpoints that Camel
 
 ## Step 3: Generate Citrus Test YAML
 
+For Launcher mode, the test runner guide owns route startup and shutdown. Generate the test's endpoint
+actions and assertions against that route. Omit the embedded Camel CLI lifecycle actions in the JBang
+examples below when generating a new Launcher-mode test.
+
 **IMPORTANT: Save this file in the correct directory based on runtime!**
 
 Create file: `{TEST_DIR}{flow-name}.camel.it.yaml`

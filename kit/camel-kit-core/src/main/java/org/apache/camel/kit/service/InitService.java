@@ -74,7 +74,8 @@ public class InitService {
         ManagedFiles files = managedFiles(request);
         InitContext genCtx = new InitContext(
                 agent, request.agentName(), commandsDir, skillsDir, targetDir,
-                request.commandPrefix(), request.distribution(), request.withCitrusMcp(), request.printer(), files);
+                request.commandPrefix(), request.distribution(), request.withCitrusMcp(), request.printer(), files,
+                request.cli());
         requireConfinedOutputs(targetDir, genCtx, isExistingCamelProject(targetDir, request.sourcePlatform()));
         var prepared = AgentGeneratorFactory.create(request.agentName()).prepareCatalog(genCtx, true);
 
@@ -92,6 +93,13 @@ public class InitService {
         }
         for (Map.Entry<Path, ManagedFiles.Action> wrapperFile : mavenWrapperPlan(targetDir, files).entrySet()) {
             changes.add(change(targetDir, wrapperFile.getKey(), wrapperFile.getValue()));
+        }
+        if (request.cli().launcher()) {
+            for (String name : List.of("McpRunner.java", "citrus-runner-pom.xml")) {
+                Path asset = targetDir.resolve(".camel-kit/mcp").resolve(name);
+                changes.add(change(targetDir, asset,
+                        Files.exists(asset) ? ManagedFiles.Action.REFRESH : ManagedFiles.Action.CREATE));
+            }
         }
         Path mcpConfig = targetDir.resolve(agent.mcpConfigPath());
         changes.add(change(targetDir, mcpConfig,
@@ -161,7 +169,8 @@ public class InitService {
         InitContext genCtx = new InitContext(
                 agent, request.agentName(), commandsDir,
                 skillsDir, targetDir,
-                request.commandPrefix(), request.distribution(), request.withCitrusMcp(), request.printer(), files);
+                request.commandPrefix(), request.distribution(), request.withCitrusMcp(), request.printer(), files,
+                request.cli());
         AgentGenerator generator = AgentGeneratorFactory.create(request.agentName());
         requireConfinedOutputs(targetDir, genCtx, isExistingProject);
         var prepared = generator.prepareCatalog(genCtx, false);
@@ -308,6 +317,13 @@ public class InitService {
                 "forage.version")) {
             config.remove(key);
         }
+        config.setProperty("camel.cli", request.cli().mode());
+        config.setProperty("camel.mcp.version", request.distribution().camelMcpVersion());
+        config.setProperty("camel.mcp.repos", request.distribution().camelMcpRepos());
+        config.setProperty("knowledge.mcp.group-id", request.distribution().knowledgeMcpGroupId());
+        config.setProperty("knowledge.mcp.version", request.distribution().knowledgeMcpVersion());
+        config.setProperty("knowledge.mcp.repos", request.distribution().knowledgeMcpRepos());
+        config.setProperty("citrus.mcp.repos", request.distribution().citrusMcpRepos());
         config.setProperty("project.name", name);
         config.setProperty("project.type", isExistingProject ? "existing" : "greenfield");
         config.setProperty("project.command-prefix", request.commandPrefix());

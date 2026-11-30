@@ -15,6 +15,11 @@ The published {camel-kit-knowledge-version} runner retains its original coordina
 jbang io.github.luigidemasi:camel-kit-knowledge-mcp:{camel-kit-knowledge-version}:runner
 ----
 
+Launcher workspaces start the same coordinate directly with Java. Use a real `camel_docs_search`
+request to populate and verify the local index before going offline. The runner cache and Knowledge
+data cache are separate. See xref:mcp.adoc[].
+
+
 It speaks stdio and opens no HTTP port by default. For HTTP on localhost add
 `-Dquarkus.http.host-enabled=true -Dquarkus.http.host=127.0.0.1 -Dquarkus.http.port=9090` before the coordinate.
 

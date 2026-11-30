@@ -48,8 +48,8 @@ Before entering the phase loop, check which tools are available. Report explicit
    - If available → tests that declare Testcontainers can run in Phase 2
    - If unavailable → Phase 2 can still run discovered container-free and mock-only tests
 4. Check JDK: `java --version`
-5. Check `jbang --version` for the pinned Citrus runner on every runtime and for Main startup
-6. Select the Phase 2 runner using `camel-test/guides/test-runner.md` §6.1. Record the matching plugin binding or pinned JBang coordinate.
+5. Read `camel.cli`. Check the selected Main executable and JDK. For Launcher confirm its fixed version matches the target; for JBang check `jbang --version`
+6. Select the Phase 2 runner using `camel-test/guides/test-runner.md` §6.1. Record the matching plugin binding or pinned runner coordinate. In Launcher mode follow the explicit lifecycle and Java Citrus invocation in that guide.
 
 ### Report
 
@@ -61,8 +61,8 @@ Runtime:        {runtime from config.properties}
 Maven:          {./mvnw (wrapper) | mvn (system) | not found}
 Docker:         {docker {version} | not found}
 JDK:            {{vendor} {version} | not found}
-JBang:          {{version} | not found}
-Citrus runner:  {matching plugin | pinned JBang | unavailable, with reason}
+Camel CLI:      {selected backend, executable and observed version | unavailable}
+Citrus runner:  {matching plugin | pinned JBang | pinned Java runner | unavailable, with reason}
 
 Ready for: {list of phases that can run}
 Skipped:   {list of phases that cannot run, with reason}
@@ -76,9 +76,9 @@ If a tool is missing, skip the phases that depend on it. Never fail silently —
 |---|---|---|
 | Maven (no `./mvnw`, no `mvn`) | Spring Boot/Quarkus Phase 1 | "Build verification skipped — Maven not available" |
 | JDK | Phase 1 for every runtime | "Runtime verification skipped — JDK not available" |
-| JBang | Main Phase 1 | "Startup smoke verification skipped — JBang not available" |
+| Selected Main executable | Main Phase 1 | Report the unavailable backend or fixed-version mismatch and mark startup unverified |
 | Docker | Phase 2 tests that declare Testcontainers | "Test skipped — Docker not available and this test declares Testcontainers" |
-| Neither a matching plugin nor the pinned JBang runner | Phase 2 (Test) | "Test verification skipped — no version-matched Citrus runner available" |
+| No version-matched Citrus runner for the selected backend | Phase 2 (Test) | "Test verification skipped — no version-matched Citrus runner available" |
 
 ---
 
@@ -91,7 +91,7 @@ Compile the project and verify it builds successfully.
 Runtime gates:
 
 - Spring Boot/Quarkus Phase 1 runs only when both Maven and the JDK are available; JBang is irrelevant.
-- Main Phase 1 runs only when both JBang and the JDK are available; Maven is irrelevant.
+- Main Phase 1 needs the selected backend and a JDK. Use the version-checked Launcher script when selected.
 - Phase 2 requires a version-matched runner from `camel-test/guides/test-runner.md`. Docker gates only the individual tests classified as Testcontainers-dependent.
 
 ### Steps
@@ -143,8 +143,8 @@ if iteration_count >= 15:
 
 ## Phase 2: Test Verification
 
-Run Citrus integration tests using the version-matched runner selected in `camel-test/guides/test-runner.md`. Each test starts the Camel integration via
-`camel:jbang:run`, sends messages, and validates responses. Tests that declare Testcontainers also start and tear down
+Run Citrus integration tests using the version-matched runner selected in `camel-test/guides/test-runner.md`. Launcher-mode tests exercise the running route. JBang-mode tests may start the route through
+`camel:jbang:run`. Both execute their assertions. Tests that declare Testcontainers also start and tear down
 their external services; container-free and mock-only tests do not require Docker.
 
 ### Skip Conditions

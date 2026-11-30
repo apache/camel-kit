@@ -222,6 +222,11 @@ configuration_variants:
     effect: Availability filter - Codex enabled_tools, Copilot tools, Pi directTools, Qwen includeTools. Approval only - Bob 2 alwaysAllow/autoApprove = manifest list; Claude Code settings.json permissions.allow explicit mcp__<server>__<tool> entries = manifest-listed tools only (.mcp.json autoApprove/alwaysAllow keys are not a Claude Code filter); OpenCode permission grants explicit allow to 38 manifest-listed tools with OpenCode's server-qualified format (camel_<tool>, camel-knowledge_<tool>, citrus_<tool>), wildcard fallbacks (camel_*, camel-knowledge_*, citrus_*) declared first for rule-order precedence; user restrictions preserved during regeneration. Prompt before every call - Codex default_tools_approval_mode prompt, Qwen and Copilot prompts. Antigravity - full tool set, no generated approval.
     security_relevant: true
     stance: ruled 2026-10-27 - the Claude wildcard pre-approval is NOT the accepted posture; accepted posture is explicit grants aligned with the manifest allowed_tools, verified in the generated behaviour (V3). Implemented by V3 for Claude Code; same posture now applies to OpenCode with exact tool permissions and correct rule order. Old workspaces require regeneration; see security-verification.md.
+  - knob: init --camel-cli=launcher
+    default: explicit or saved backend, otherwise detected CLI implementation
+    effect: The agent runs the reviewed workspace bootstrap. Downloads use a named repository and checksum. Warm reuse verifies a per-user SHA-256 receipt.
+    security_relevant: true
+    stance: Trust the generated command and bootstrap together. Doctor compares installed bootstrap bytes to the Kit distribution.
   - knob: camel.mcp.repos, knowledge.mcp.repos, citrus.mcp.repos, camel.catalog.repos, JBang //REPOS
     default: Maven Central, ASF public, ASF snapshots, Central snapshots
     effect: Snapshot repositories serve mutable artifacts. Kit release validation requires a release version for camel.mcp.version.

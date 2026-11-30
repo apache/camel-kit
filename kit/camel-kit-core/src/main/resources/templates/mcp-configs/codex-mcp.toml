@@ -1,34 +1,19 @@
 [mcp_servers.camel]
-command = "jbang"
-args = [
-  "--repos", "{CAMEL_MCP_REPOS}",
-  "-Dcamel.catalog.repos={CAMEL_CATALOG_REPOS}",
-  "-Dquarkus.log.level=WARN",
-  "-Dquarkus.http.port=-1",
-  "org.apache.camel:camel-jbang-mcp:{CAMEL_MCP_VERSION}:runner"
-]
+command = {MCP_EXECUTABLE}
+args = {CAMEL_ARGV}
 enabled_tools = {CAMEL_TOOLS_JSON}
 default_tools_approval_mode = "prompt"
 
 [mcp_servers.camel-knowledge]
-command = "jbang"
-args = [
-  "--repos", "{KNOWLEDGE_MCP_REPOS}",
-  "-Dquarkus.log.level=WARN",
-  "{KNOWLEDGE_GROUP_ID}:camel-kit-knowledge-mcp:{KNOWLEDGE_VERSION}:runner"
-]
+command = {MCP_EXECUTABLE}
+args = {KNOWLEDGE_ARGV}
 enabled_tools = {KNOWLEDGE_TOOLS_JSON}
 default_tools_approval_mode = "prompt"
 {#if CITRUS_ENABLED}
 
 [mcp_servers.citrus]
-command = "jbang"
-args = [
-  "--repos", "{CITRUS_MCP_REPOS}",
-  "-Dquarkus.log.level=WARN",
-  "-Dquarkus.http.port=-1",
-  "org.citrusframework:citrus-mcp-server:{CITRUS_MCP_VERSION}:runner"
-]
+command = {MCP_EXECUTABLE}
+args = {CITRUS_ARGV}
 enabled_tools = {CITRUS_TOOLS_JSON}
 default_tools_approval_mode = "prompt"
 {/if}

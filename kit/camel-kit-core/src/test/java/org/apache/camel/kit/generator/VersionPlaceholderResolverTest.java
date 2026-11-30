@@ -3,7 +3,11 @@ package org.apache.camel.kit.generator;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.apache.camel.kit.config.AgentRegistry;
+import org.apache.camel.kit.config.CamelCli;
 import org.apache.camel.kit.config.DistributionConfig;
+import org.apache.camel.kit.output.Printer;
+import org.apache.camel.kit.workflow.WorkflowManifestLoader;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,22 +24,69 @@ class VersionPlaceholderResolverTest {
         DistributionConfig defaults = DistributionConfig.loadFromClasspathOrDefaults();
         DistributionConfig migrated = DistributionConfig.loadWithOverrides(tempDir.resolve("absent.properties"),
                 java.util.List.of("knowledge.mcp.group-id=org.apache.camel", "knowledge.mcp.version=0.0.3-SNAPSHOT"));
-        for (String template : java.util.List.of("claude-code-mcp.json", "codex-mcp.toml", "copilot-mcp.json",
-                "opencode-mcp.json", "pi-mcp.json", "bob-mcp.json", "qwen-mcp.json", "antigravity-mcp.json")) {
-            String source;
-            try (var input = getClass().getResourceAsStream("/templates/mcp-configs/" + template)) {
-                assertNotNull(input);
-                source = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        for (String name : AgentRegistry.names()) {
+            var agent = AgentRegistry.get(name);
+            Path root = tempDir.resolve(name);
+            for (var cli : java.util.List.of(CamelCli.JBANG, new CamelCli("launcher", "camel"))) {
+                for (var dist : java.util.List.of(defaults, migrated)) {
+                    var ctx = new InitContext(
+                            agent, name, root, root, root, "camel kit", dist, true,
+                            Printer.noop(), ManagedFiles.unrestricted(root), cli);
+                    new McpConfigGenerator().generate(ctx, WorkflowManifestLoader.loadDefault());
+                    String config = Files.readString(root.resolve(agent.mcpConfigPath()));
+                    assertTrue(config.contains(dist.knowledgeMcpGroupId() + ":camel-kit-knowledge-mcp:"
+                                               + dist.knowledgeMcpVersion() + ":runner"),
+                            name);
+                    assertEquals(cli.launcher(), config.contains(CamelCli.RUNNER), name);
+                }
             }
-            Path output = tempDir.resolve(template);
-            Files.writeString(output, source);
-            new VersionPlaceholderResolver().substitute(output, defaults, "camel kit");
-            assertTrue(Files.readString(output).contains("io.github.luigidemasi:camel-kit-knowledge-mcp:0.0.2:runner"));
-            Files.writeString(output, source);
-            new VersionPlaceholderResolver().substitute(output, migrated, "camel kit");
-            assertTrue(
-                    Files.readString(output).contains("org.apache.camel:camel-kit-knowledge-mcp:0.0.3-SNAPSHOT:runner"),
-                    template);
+        }
+    }
+
+    @Test
+    void switchingAndRegeneratingKeepNarrowerPermissionsAndUnrelatedServers() throws Exception {
+        for (String name : java.util.List.of("qwen", "codex")) {
+            var agent = AgentRegistry.get(name);
+            Path root = tempDir.resolve(name);
+            Path file = root.resolve(agent.mcpConfigPath());
+            var dist = DistributionConfig.loadBundled();
+            var generator = new McpConfigGenerator();
+            var workflow = WorkflowManifestLoader.loadDefault();
+            generator.generate(new InitContext(
+                    agent, name, root, root, root, "camel kit", dist, true,
+                    Printer.noop(), ManagedFiles.unrestricted(root), CamelCli.JBANG), workflow);
+            if (name.equals("qwen")) {
+                var json = new com.fasterxml.jackson.databind.ObjectMapper();
+                var parsed = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(file.toFile());
+                var servers = (com.fasterxml.jackson.databind.node.ObjectNode) parsed.get("mcpServers");
+                ((com.fasterxml.jackson.databind.node.ObjectNode) servers.get("camel")).putArray("includeTools")
+                        .add("camel_catalog_components");
+                servers.putObject("personal").put("command", "custom");
+                json.writeValue(file.toFile(), parsed);
+            } else {
+                String config = Files.readString(file).replaceFirst("enabled_tools = [^\n]+",
+                        "enabled_tools = [\"camel_catalog_components\"]\ndisabled_tools = [\"private_tool\"]");
+                Files.writeString(file, config + "\n[mcp_servers.personal]\ncommand = \"custom\"\n");
+            }
+            var ctx = new InitContext(
+                    agent, name, root, root, root, "camel kit", dist, true,
+                    Printer.noop(), ManagedFiles.unrestricted(root), new CamelCli("launcher", "camel"));
+            generator.generate(ctx, workflow);
+            String migrated = Files.readString(file);
+            assertTrue(migrated.contains("custom"));
+            if (name.equals("qwen")) {
+                var parsed = new com.fasterxml.jackson.databind.ObjectMapper().readTree(migrated);
+                assertEquals(1, parsed.at("/mcpServers/camel/includeTools").size());
+                assertEquals("camel_catalog_components", parsed.at("/mcpServers/camel/includeTools/0").asText());
+            } else {
+                var parsed = org.tomlj.Toml.parse(migrated);
+                assertEquals(java.util.List.of("camel_catalog_components"),
+                        parsed.getArray("mcp_servers.camel.enabled_tools").toList());
+                assertEquals(java.util.List.of("private_tool"),
+                        parsed.getArray("mcp_servers.camel.disabled_tools").toList());
+            }
+            generator.generate(ctx, workflow);
+            assertEquals(migrated, Files.readString(file));
         }
     }
 

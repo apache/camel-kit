@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.camel.kit.config.CamelCli;
 import org.apache.camel.kit.output.Printer;
 
 /**
@@ -16,7 +17,6 @@ import org.apache.camel.kit.output.Printer;
 public final class PrerequisiteChecker {
 
     private static final Duration PREREQUISITE_TIMEOUT = Duration.ofSeconds(5);
-    private static final int MIN_JAVA_VERSION = 17;
 
     private PrerequisiteChecker() {
         // Utility class
@@ -26,12 +26,21 @@ public final class PrerequisiteChecker {
      * Run all prerequisite checks and print a formatted summary.
      */
     public static void check(Printer printer) {
+        check(printer, CamelCli.JBANG);
+    }
+
+    public static void check(Printer printer, CamelCli cli) {
         List<CheckResult> results = new ArrayList<>();
 
-        results.add(checkJava());
-        results.add(checkJBang());
-        results.add(checkCamelJBang());
-        results.add(checkCamelTestPlugin());
+        results.add(checkJava(cli.launcher() ? 21 : 17));
+        if (cli.launcher()) {
+            results.add(runSimpleCheck("Camel Launcher", new String[]{cli.executable(), "--version"}, false));
+            results.add(runSimpleCheck("JDK compiler", new String[]{"javac", "-version"}, false));
+        } else {
+            results.add(runSimpleCheck("JBang", new String[]{cli.executable(), "version"}, false));
+            results.add(checkCamelJBang());
+            results.add(checkCamelTestPlugin());
+        }
 
         printer.println(AnsiColors.bold("Prerequisites:"));
         for (CheckResult r : results) {
@@ -55,25 +64,22 @@ public final class PrerequisiteChecker {
     // Individual checks
     // ------------------------------------------------------------------
 
-    private static CheckResult checkJava() {
+    private static CheckResult checkJava(int minimum) {
+        String label = "Java " + minimum + "+";
         ProcessRunner.Result result = ProcessRunner.run(PREREQUISITE_TIMEOUT, "java", "-version");
         if (!result.completed()) {
-            return new CheckResult("Java 17+", false, null, null);
+            return new CheckResult(label, false, null, null);
         }
 
         String version = parseJavaVersion(result.output());
         if (version != null) {
             int major = parseMajorVersion(version);
-            if (major >= MIN_JAVA_VERSION) {
-                return new CheckResult("Java 17+", true, version, null);
+            if (major >= minimum) {
+                return new CheckResult(label, true, version, null);
             }
-            return new CheckResult("Java 17+", false, null, "found " + version + ", need 17+");
+            return new CheckResult(label, false, null, "found " + version + ", need " + minimum + "+");
         }
-        return new CheckResult("Java 17+", false, null, null);
-    }
-
-    private static CheckResult checkJBang() {
-        return runSimpleCheck("JBang", new String[]{"jbang", "version"}, false);
+        return new CheckResult(label, false, null, null);
     }
 
     private static CheckResult checkCamelJBang() {

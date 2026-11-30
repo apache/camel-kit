@@ -36,7 +36,7 @@ The Citrus MCP server provides Citrus test-generation capabilities when `CITRUS_
 ### 0.1 Resolve Citrus Versions
 
 Read `.camel-kit/config.properties` and the active agent target's generated MCP configuration at the shipped path listed
-in `shared/mcp-setup.md`. From the server entry named `citrus`, parse the configured JBang runner only from one exact
+in `shared/mcp-setup.md`. From the server entry named `citrus`, bind the checked backend's runner only from one exact
 argument matching `org.citrusframework:citrus-mcp-server:{version}:runner`; reject multiple, malformed, or missing
 matches. Set:
 

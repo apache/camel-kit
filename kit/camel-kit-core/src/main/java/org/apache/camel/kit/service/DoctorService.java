@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +25,8 @@ import org.apache.camel.kit.config.AgentConfig;
 import org.apache.camel.kit.config.AgentDescriptor;
 import org.apache.camel.kit.config.AgentGeneratorStrategy;
 import org.apache.camel.kit.config.AgentRegistry;
+import org.apache.camel.kit.config.CamelCli;
+import org.apache.camel.kit.config.DistributionConfig;
 import org.apache.camel.kit.config.OpenCodeProjectConfig;
 import org.apache.camel.kit.doc.FrontmatterHandler;
 import org.apache.camel.kit.generator.CatalogUpdate;
@@ -32,6 +35,7 @@ import org.apache.camel.kit.graph.GraphBuildResult;
 import org.apache.camel.kit.graph.GraphBuilder;
 import org.apache.camel.kit.graph.GraphSerializer;
 import org.apache.camel.kit.graph.ParserDiagnostic;
+import org.apache.camel.kit.mcp.McpRunner;
 import org.apache.camel.kit.util.PrerequisiteChecker;
 import org.apache.camel.kit.util.ProcessRunner;
 import org.apache.camel.kit.workflow.MigrationParsers;
@@ -89,7 +93,7 @@ public class DoctorService {
         if (config != null) {
             checkCommandPrefix(config, findings);
         }
-        checkPrerequisites(root, findings);
+        checkPrerequisites(root, config, findings);
         checkStaleReferences(root, agent, findings);
 
         return new DoctorResult(root, findings);
@@ -601,6 +605,18 @@ public class DoctorService {
         }
 
         int findingsBeforeServerChecks = findings.size();
+        if (config.containsKey("camel.cli")) {
+            for (String name : List.of("camel", "camel-knowledge", "citrus")) {
+                if (!servers.has(name))
+                    continue;
+                JsonNode server = servers.path(name);
+                var argv = new ArrayList<String>();
+                if (!openCodeSchema)
+                    argv.add(server.path("command").asText());
+                server.path(openCodeSchema ? "command" : "args").forEach(arg -> argv.add(arg.asText()));
+                checkLaunch(root, mcpFile, config, name, argv, findings);
+            }
+        }
         boolean camelOk = checkMcpServer(
                 root, mcpFile, servers, "camel", expectations.camelMcpTools(), copilotToolsSchema,
                 piDirectToolsSchema, qwenIncludeToolsSchema, openCodeSchema, antigravitySchema, findings);
@@ -623,7 +639,7 @@ public class DoctorService {
                 || checkOpenCodePermissions(
                         root, mcpFile, rootNode, servers, openCodePermissionSources, findings);
         boolean warned = findings.subList(findingsBeforeServerChecks, findings.size()).stream()
-                .anyMatch(finding -> finding.status() == DoctorFinding.Status.WARN);
+                .anyMatch(finding -> finding.status() != DoctorFinding.Status.PASS);
         if (camelOk && knowledgeOk && citrusOk && openCodePermissionsOk && !warned) {
             String message = openCodeSchema
                     ? "OpenCode MCP config uses supported server fields; tool calls retain OpenCode permission prompts"
@@ -765,6 +781,18 @@ public class DoctorService {
             return;
         }
 
+        int findingsBeforeServerChecks = findings.size();
+        if (config.containsKey("camel.cli")) {
+            for (String name : List.of("camel", "camel-knowledge", "citrus")) {
+                if (!(servers.get(name) instanceof TomlTable server))
+                    continue;
+                var argv = new ArrayList<String>();
+                argv.add(String.valueOf(server.get("command")));
+                if (server.get("args") instanceof TomlArray args)
+                    args.toList().forEach(arg -> argv.add(String.valueOf(arg)));
+                checkLaunch(root, mcpFile, config, name, argv, findings);
+            }
+        }
         boolean camelOk = checkCodexMcpServer(
                 root, mcpFile, servers, "camel", expectations.camelMcpTools(), findings);
         boolean knowledgeOk = checkCodexMcpServer(
@@ -780,11 +808,39 @@ public class DoctorService {
         } else {
             citrusOk = true;
         }
-        if (camelOk && knowledgeOk && citrusOk) {
+        if (camelOk && knowledgeOk && citrusOk && findingsBeforeServerChecks == findings.size()) {
             findings.add(DoctorFinding.pass("mcp", relativize(root, mcpFile),
                     "Codex MCP config is valid TOML and all tool allowlists match Camel-Kit expectations",
                     "No action required."));
         }
+    }
+
+    private void checkLaunch(
+            Path root, Path file, Properties config, String server, List<String> argv, List<DoctorFinding> findings) {
+        try {
+            var cli = CamelCli.configured(config.getProperty("camel.cli"));
+            if (cli.mcpCommand(server, DistributionConfig.load(config)).equals(argv)) {
+                if (cli.launcher()) {
+                    String repos = argv.get(argv.size() - 2);
+                    String gav = argv.getLast();
+                    Path dir = McpRunner.cacheDirectory(McpRunner.cache(), repos, gav);
+                    if (!McpRunner.validReceipt(dir, repos, gav)) {
+                        findings.add(DoctorFinding.warn("mcp", relativize(root, file), "Runner is not cached: " + gav,
+                                "Start this server online before using offline mode."));
+                    }
+                }
+                return;
+            }
+        } catch (IOException | java.security.NoSuchAlgorithmException e) {
+            findings.add(DoctorFinding.fail("mcp", relativize(root, file), e.getMessage(),
+                    "Restore the runner from the configured repository."));
+            return;
+        } catch (IllegalArgumentException ignored) {
+            // An unknown saved backend cannot match an installed launch command.
+        }
+        findings.add(DoctorFinding.fail("mcp", relativize(root, file),
+                "Unexpected executable, arguments or artifact for " + server,
+                "Review the saved backend and distribution overrides, then regenerate the MCP configuration."));
     }
 
     private boolean checkCodexMcpServer(
@@ -1469,7 +1525,7 @@ public class DoctorService {
         }
     }
 
-    private void checkPrerequisites(Path root, List<DoctorFinding> findings) {
+    private void checkPrerequisites(Path root, Properties config, List<DoctorFinding> findings) {
         ToolResult java = runTool(null, "java", "-version");
         if (java.available() && javaMajorVersion(java.output()) >= 17) {
             findings.add(DoctorFinding.pass("prerequisites", null,
@@ -1500,7 +1556,45 @@ public class DoctorService {
                     "Install Maven or restore the generated Maven Wrapper with camel-kit init --here --force."));
         }
 
-        if (runTool(null, "jbang", "version").available()) {
+        if (config != null && "launcher".equals(config.getProperty("camel.cli"))) {
+            CamelCli cli = CamelCli.configured("launcher");
+            String version = CamelCli.launcherVersion(CamelCli.probeLauncher(cli.executable()));
+            String expected = config.getProperty("project.camelVersion", "");
+            if (version == null
+                    || ("main".equals(config.getProperty("project.runtime")) && !expected.equals(version))) {
+                String message
+                        = "Camel Launcher " + cli.executable() + " unavailable or incompatible with project Camel "
+                          + expected + " (found " + version + ")";
+                String remedy = "Set CAMEL_KIT_LAUNCHER to the matching distribution script before running Main.";
+                findings.add("main".equals(config.getProperty("project.runtime"))
+                        ? DoctorFinding.fail("prerequisites", null, message, remedy)
+                        : DoctorFinding.warn("prerequisites", null, message, remedy));
+            } else {
+                findings.add(DoctorFinding.pass("prerequisites", null, "Camel Launcher " + cli.executable()
+                                                                       + " reports " + version,
+                        "No action required."));
+            }
+            if (!CamelCli.sourceLauncherAvailable()) {
+                findings.add(DoctorFinding.fail("prerequisites", null, "Launcher mode requires JDK 21+",
+                        "Set JAVA_HOME and put its bin directory on PATH."));
+            }
+            try {
+                for (String asset : List.of("McpRunner.java", "citrus-runner-pom.xml")) {
+                    Path file = root.resolve(".camel-kit/mcp").resolve(asset);
+                    org.apache.camel.kit.util.ConfinedPaths.requirePath(root, file);
+                    if (!Arrays.equals(Files.readAllBytes(file), CamelCli.asset(asset))) {
+                        throw new IOException("Installed asset differs from the Kit distribution: " + file);
+                    }
+                }
+            } catch (IOException e) {
+                findings.add(DoctorFinding.fail("mcp", CamelCli.RUNNER,
+                        "Invalid Launcher installation: " + e.getMessage(),
+                        "Reinitialize the workspace from a trusted Kit installation before starting the agent."));
+            }
+            return;
+        }
+
+        if (runTool(null, CamelCli.configured("jbang").executable(), "version").available()) {
             findings.add(DoctorFinding.pass("prerequisites", null,
                     "JBang is available for MCP server launch commands",
                     "No action required."));

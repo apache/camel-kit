@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
+import org.apache.camel.kit.config.CamelCli;
 import org.apache.camel.kit.config.DistributionConfig;
 import org.apache.camel.kit.output.Printer;
 
@@ -31,7 +32,31 @@ public record InitRequest(
         boolean dryRun,
         boolean replaceWrapper,
         boolean recordBaseline,
-        List<String> replace) {
+        List<String> replace,
+        CamelCli cli) {
+
+    public InitRequest(
+                       String projectName,
+                       String agentName,
+                       Path targetDir,
+                       String citrusVersion,
+                       boolean noFetch,
+                       boolean withCitrusMcp,
+                       String sourcePlatform,
+                       String commandPrefix,
+                       String defaultCitrusVersion,
+                       DistributionConfig distribution,
+                       Printer printer,
+                       InitProgress progress,
+                       InitReporter reporter,
+                       boolean dryRun,
+                       boolean replaceWrapper,
+                       boolean recordBaseline,
+                       List<String> replace) {
+        this(projectName, agentName, targetDir, citrusVersion, noFetch, withCitrusMcp, sourcePlatform, commandPrefix,
+             defaultCitrusVersion, distribution, printer, progress, reporter, dryRun, replaceWrapper, recordBaseline,
+             replace, CamelCli.JBANG);
+    }
 
     /**
      * Creates a request with default flags (no dry-run, no wrapper replacement, no baseline recording). Used by tests

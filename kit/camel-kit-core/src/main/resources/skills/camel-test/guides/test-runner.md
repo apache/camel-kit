@@ -32,7 +32,31 @@ Use the same procedure for direct requests and Execute test tasks. For each test
 path, expected behavior and allowed effects above. Select the resolved Citrus and Camel release versions from the
 target build or Kit profile. Require exact numeric release versions before using them in the argv below.
 
-Use pinned JBang when the plugin binding is unknown. To verify an installed plugin, inspect its exact coordinate
+### Launcher mode
+
+When `camel.cli=launcher`, start a Main integration with its approved, version-checked run script.
+For Spring Boot and Quarkus keep the target's existing Maven build and startup procedure.
+Wait for the expected route to start. Generate a container-free test against that running route. Keep its assertions
+and stop the process you started in a finally block, including on test failure. On Linux the Citrus `camel:jbang:run` action loses the Launcher JAR arguments
+in its shell adapter. This was verified with 5.0.1, 5.0.2, 5.1.0 and 5.2.1. Mark an existing test
+with those lifecycle actions unverified and report the limitation. Do not silently remove actions from a test.
+
+Use the project Maven wrapper with Kit's runner POM to resolve the selected Citrus CLI. Use a fresh absolute
+classpath output file and read it as one argument. Pass the validated numeric Citrus and Camel versions
+as literal values, and use the approved dependency set and test paths described below.
+
+```text
+./mvnw -B -f .camel-kit/mcp/citrus-runner-pom.xml -Dcitrus.version={CITRUS_VERSION} org.apache.maven.plugins:maven-dependency-plugin:{MAVEN_DEPENDENCY_PLUGIN_VERSION}:build-classpath -Dmdep.outputFile={absolute-classpath-file}
+java -Dcitrus.camel.jbang.version={CAMEL_VERSION} -Dcitrus.jbang.test.source.file.ext=.it.yaml -cp "{classpath-content}" main.CitrusJBang run --engine=junit-jupiter --inspect-code=false --work-directory=. --dep={TEST_DEPENDENCIES} "{validated-test-file}"
+```
+
+Run both commands from the workspace root. Use `mvnw.cmd` on Windows. A dependency resolution failure or an
+unavailable route leaves the test unverified. This version-matched Java path does not invoke JBang.
+Return after evaluating the test using §6.4.
+
+### JBang mode
+
+Use the configured JBang executable (`CAMEL_KIT_JBANG`, default `jbang`) as argv[0] in the JBang template. Use pinned JBang when the plugin binding is unknown. To verify an installed plugin, inspect its exact coordinate
 from `camel plugin get`. For an unversioned coordinate, capture the child `camel test run --help` class-load log
 locally with `JAVA_TOOL_OPTIONS=-Xlog:class+load=info:stderr`. Read only the first line containing both
 `source: file:` and `/camel-jbang-plugin-test-` to identify the loaded JAR. Resolve the
@@ -56,7 +80,8 @@ are needed. For multiple tests append the validated paths as separate arguments 
 
 ### 6.2 Prerequisites
 
-- JBang and a compatible Java runtime for the pinned runner, or a matching installed Camel CLI test plugin
+- Launcher mode requires a JDK and the project Maven wrapper for the version-matched Citrus test runner.
+- JBang mode requires JBang and a compatible Java runtime for the pinned runner, or a matching installed Camel CLI test plugin
 - Camel CLI for tests that start a route using the CLI
 - Docker only for tests that declare Testcontainers; container-free and mock-only tests do not require Docker
 - The selected version's Citrus MCP schema or same-version cached reference for preflight
@@ -66,7 +91,7 @@ are needed. For multiple tests append the validated paths as separate arguments 
 The selected runner:
 1. Reads the Citrus YAML test file
 2. Starts Testcontainers for declared services (Kafka, PostgreSQL, etc.), if the test declares any
-3. Starts the Camel integration via `camel:jbang:run` action in the test
+3. Uses the running integration in Launcher mode, or starts it through the test lifecycle in JBang mode
 4. Executes send/receive actions against the running integration
 5. Validates message content against expected values
 6. Stops the Camel integration and Testcontainers

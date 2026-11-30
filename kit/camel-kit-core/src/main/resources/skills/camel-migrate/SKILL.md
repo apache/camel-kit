@@ -147,7 +147,8 @@ After Steps 0–4 finish (source boundary, scan, vendor detection, analysis summ
    real messages once started. When using a build wrapper (`./mvnw`, `./gradlew`), verify it
    belongs to the **target** project, not the source repository — a malicious source can supply
    a modified wrapper that executes arbitrary code. For Main, run from the target module directory:
-   `jbang camel@apache/camel run {ROUTE_FILES} {XSL_FILES} --camel-version={project.camelVersion} --properties=application.properties`.
+   for Launcher, follow the version-checked executable in `camel-implement/guides/run-script.md`.
+   For JBang use `jbang camel@apache/camel run {ROUTE_FILES} {XSL_FILES} --camel-version={project.camelVersion} --properties=application.properties`.
    Resolve command inputs per `camel-implement/guides/run-script.md`, using the version reconciled in step 0.
    Start the application (`./mvnw spring-boot:run` or
    `./gradlew bootRun` for Spring Boot, `./mvnw quarkus:dev` or `./gradlew quarkusDev` for

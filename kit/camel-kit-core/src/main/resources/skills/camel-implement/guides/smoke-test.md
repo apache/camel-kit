@@ -77,7 +77,7 @@ The flags `-Dquarkus.analytics.disabled=true -Dquarkus.console.enabled=false` pr
 
 | Runtime | Success Markers |
 |---------|----------------|
-| JBang | `Routes startup summary`, `routes started`, `Apache Camel (camel-jbang) started` |
+| Camel Main (Launcher or JBang) | `Routes startup (total:`, `Started {route-id}`, `Routes startup summary`, `routes started`, `Apache Camel (camel-jbang) started` |
 | Spring Boot | `Started` followed by `in` and `seconds`, `routes started` |
 | Quarkus | `Listening on:`, `installed features:`, `routes started` |
 

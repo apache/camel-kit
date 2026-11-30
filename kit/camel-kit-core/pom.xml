@@ -184,6 +184,11 @@
                 </includes>
                 <filtering>false</filtering>
             </resource>
+            <resource>
+                <directory>src/main/java/org/apache/camel/kit/mcp</directory>
+                <targetPath>mcp</targetPath>
+                <includes><include>McpRunner.java</include></includes>
+            </resource>
         </resources>
         <plugins>
             <plugin>

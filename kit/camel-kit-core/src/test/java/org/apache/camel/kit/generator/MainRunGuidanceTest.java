@@ -45,6 +45,45 @@ class MainRunGuidanceTest {
         assertEquals(List.of(), new CamelYamlParser().parse(route.toFile()));
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs({
+            org.junit.jupiter.api.condition.OS.LINUX, org.junit.jupiter.api.condition.OS.MAC})
+    void launcherTemplateRunsOnlyTheMatchingDistributionWithSeparateRouteArguments() throws Exception {
+        String guide;
+        try (var in = getClass().getResourceAsStream("/skills/camel-implement/guides/run-script.md")) {
+            guide = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        String script = guide.split("```bash\n", 2)[1].split("```", 2)[0]
+                .replace("{project.camelVersion}", "4.22.1").replace("{route-file-1}", "order route");
+        Path run = tempDir.resolve("run.sh");
+        Files.writeString(run, script);
+        Path launcher = tempDir.resolve("selected launcher");
+        Files.writeString(launcher, """
+                #!/bin/sh
+                if [ "$1" = --version ]; then
+                  echo "$ENTRY" >&2
+                  echo "$VERSION"
+                else
+                  printf '%s\\n' "$@" > args
+                fi
+                """);
+        assertTrue(launcher.toFile().setExecutable(true));
+        var builder = new ProcessBuilder("bash", run.toString()).directory(tempDir.toFile()).redirectErrorStream(true);
+        builder.environment().put("CAMEL_KIT_LAUNCHER", launcher.toString());
+        builder.environment().put("VERSION", "4.24.0");
+        assertEquals(1, builder.start().waitFor());
+        builder.environment().put("VERSION", "4.22.1");
+        builder.environment().put("ENTRY", "sun.java.command = main.CamelJBang --version");
+        assertEquals(1, builder.start().waitFor());
+        assertFalse(Files.exists(tempDir.resolve("args")));
+        builder.environment().put("ENTRY",
+                "sun.java.command = org.apache.camel.dsl.jbang.launcher.CamelLauncher --version");
+        assertEquals(0, builder.start().waitFor());
+        assertEquals(List.of("run", "order route.camel.yaml", "{route-file-N}.camel.yaml", "{xslt-file-1}.xsl",
+                "{xslt-file-N}.xsl", "--properties=application.properties"),
+                Files.readAllLines(tempDir.resolve("args")));
+    }
+
     @ParameterizedTest
     @MethodSource("agents")
     void installedMainCommandsUseJBangAndKeepTheProjectVersion(String agentName) throws Exception {

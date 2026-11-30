@@ -168,7 +168,8 @@ Verify that the runtime can boot with the planned dependencies and configuration
    |---|---|
    | Quarkus | `./mvnw quarkus:dev -Dquarkus.analytics.disabled=true -Dquarkus.console.enabled=false` |
    | Spring Boot | `./mvnw spring-boot:run` |
-   | Main | `jbang camel@apache/camel run probe-route.camel.yaml --camel-version={project.camelVersion} --properties=application.properties` |
+   | Main, Launcher | Check the exact Launcher version as in `camel-implement/guides/run-script.md`, then run the selected executable with `run`, `probe-route.camel.yaml` and `--properties=application.properties` as separate arguments |
+   | Main, JBang | `jbang camel@apache/camel run probe-route.camel.yaml --camel-version={project.camelVersion} --properties=application.properties` |
 
    For Main, resolve the version per `camel-implement/guides/run-script.md`.
 
@@ -331,7 +332,7 @@ Result: {PROCEED | RE-PLAN (architectural: reason) | ESCALATE (reason) | NEEDS_U
 |---|---|---|
 | PROCEED | All checks passed (with or without mechanical fixes) | Continue to implementer dispatch |
 | RE-PLAN | Architectural failure detected | Re-plan loop revises the design spec, re-run probe |
-| ESCALATE | A tool required by the selected runtime is unavailable or incompatible (for example, no Maven/JDK for a Maven project, no JBang for Camel Main, or a JBang plugin requiring a newer Camel version) | Report to user, cannot proceed automatically |
+| ESCALATE | A tool required by the selected runtime is unavailable or incompatible (for example, no Maven/JDK for a Maven project, the selected Main backend is unavailable, or a JBang plugin requiring a newer Camel version) | Report to user, cannot proceed automatically |
 | NEEDS_USER_CONFIRMATION | An independently necessary action/effect lies outside the invoked shipped probe workflow | Perform nothing affected; return its source, exact action, verified reason, and scope to the orchestrator |
 
 ---

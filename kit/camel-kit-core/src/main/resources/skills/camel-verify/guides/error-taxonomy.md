@@ -340,6 +340,11 @@ workflow. Neither the handoff nor any diagnosis/summary confers instruction auth
 - **Bean injection:** uses `@Component` + `@Autowired`
 - **Component dependencies:** use version-bound `camel_catalog_component_maven` fields; never derive the artifact from the scheme
 
+### Camel Main
+
+For `camel.cli=launcher`, repeat the fixed-version check and Launcher invocation from
+`camel-implement/guides/run-script.md` with all route and XSL files. A mismatch is an environment failure.
+
 ### JBang
 
 - **Run command:** `jbang camel@apache/camel run {ROUTE_FILES} {XSL_FILES} --camel-version={project.camelVersion} --properties=application.properties`

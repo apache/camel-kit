@@ -21,12 +21,33 @@ public final class ProcessRunner {
     }
 
     public static Result run(Path directory, Duration timeout, String... command) {
+        return run(directory, timeout, java.util.Map.of(), command);
+    }
+
+    public static Result run(
+            Path directory, Duration timeout, java.util.Map<String, String> environment, String... command) {
         Objects.requireNonNull(timeout, "timeout");
         Objects.requireNonNull(command, "command");
 
         Process process = null;
         try {
+            if (java.io.File.separatorChar == '\\' && !Path.of(command[0]).isAbsolute()) {
+                for (String folder : System.getenv("PATH").split(java.io.File.pathSeparator)) {
+                    Path dir = Path.of(folder);
+                    for (String suffix : new String[]{".exe", ".cmd", ".bat"}) {
+                        Path file = dir.resolve(command[0] + suffix);
+                        if (java.nio.file.Files.isRegularFile(file)) {
+                            command = command.clone();
+                            command[0] = file.toAbsolutePath().toString();
+                            break;
+                        }
+                    }
+                    if (Path.of(command[0]).isAbsolute())
+                        break;
+                }
+            }
             ProcessBuilder pb = new ProcessBuilder(command);
+            pb.environment().putAll(environment);
             if (directory != null) {
                 pb.directory(directory.toFile());
             }

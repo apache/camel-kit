@@ -1601,7 +1601,8 @@ class SkillPackCompilerTest {
         command.addAll(List.of(args));
         // Catalog tests exercise init and Doctor without invoking external Camel or JBang installations.
         ProcessBuilder builder = new ProcessBuilder(command).directory(cwd.toFile()).redirectErrorStream(true);
-        builder.environment().put("PATH", Path.of(System.getProperty("java.home"), "bin").toString());
+        Path cli = Path.of("src/test/fixtures/cli").toAbsolutePath();
+        builder.environment().put("PATH", cli + File.pathSeparator + Path.of(System.getProperty("java.home"), "bin"));
         Process process = builder.start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(status, process.waitFor(), output);
