@@ -20,9 +20,8 @@ public final class GeneratedAssetPreflight {
         Set<Path> outputs = new LinkedHashSet<>();
         outputs.add(ctx.projectDir().resolve("AGENTS.md"));
         outputs.add(ctx.skillsDir());
-        if (ctx.cli().launcher()) {
-            outputs.add(ctx.projectDir().resolve(CamelCli.RUNNER));
-            outputs.add(ctx.projectDir().resolve(".camel-kit/mcp/citrus-runner-pom.xml"));
+        for (String asset : CamelCli.ASSETS) {
+            outputs.add(ctx.projectDir().resolve(".camel-kit/mcp").resolve(asset));
         }
         outputs.add(ctx.projectDir().resolve(ctx.agent().mcpConfigPath()));
         for (var command : workflow.generatedCommandStubs()) {

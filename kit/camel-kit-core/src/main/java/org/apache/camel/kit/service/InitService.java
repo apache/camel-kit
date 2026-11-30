@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.camel.kit.catalog.CitrusSchemaDownloader;
 import org.apache.camel.kit.config.AgentConfig;
 import org.apache.camel.kit.config.AgentRegistry;
+import org.apache.camel.kit.config.CamelCli;
 import org.apache.camel.kit.config.DistributionConfig;
 import org.apache.camel.kit.generator.AgentGenerator;
 import org.apache.camel.kit.generator.AgentGeneratorFactory;
@@ -94,11 +95,16 @@ public class InitService {
         for (Map.Entry<Path, ManagedFiles.Action> wrapperFile : mavenWrapperPlan(targetDir, files).entrySet()) {
             changes.add(change(targetDir, wrapperFile.getKey(), wrapperFile.getValue()));
         }
-        if (request.cli().launcher()) {
-            for (String name : List.of("McpRunner.java", "citrus-runner-pom.xml")) {
-                Path asset = targetDir.resolve(".camel-kit/mcp").resolve(name);
+        for (String name : CamelCli.ASSETS) {
+            Path asset = targetDir.resolve(".camel-kit/mcp").resolve(name);
+            if (request.cli().launcher()) {
                 changes.add(change(targetDir, asset,
                         Files.exists(asset) ? ManagedFiles.Action.REFRESH : ManagedFiles.Action.CREATE));
+            } else if (Files.exists(asset)) {
+                changes.add(change(targetDir, asset,
+                        CamelCli.installedAsset(asset)
+                                && !CamelCli.otherAgentUsesRunner(targetDir, agent.mcpConfigPath())
+                                        ? ManagedFiles.Action.REMOVE : ManagedFiles.Action.PRESERVE));
             }
         }
         Path mcpConfig = targetDir.resolve(agent.mcpConfigPath());

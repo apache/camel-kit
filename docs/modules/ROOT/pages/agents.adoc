@@ -95,6 +95,7 @@ Use `--ai bob2` for both Bob Shell and Bob IDE; the generated assets are verifie
 2.1.0. `init` writes `.bob/custom_modes.yaml`, rules, the shared skills under `.bob/skills/`, scoped agent presets
 under `.bob/agents/`, the role personas under `.bob/personas/` and the MCP servers in `.bob/mcp.json`.
 
+In Launcher mode, Kit sets each Bob MCP server’s `cwd` to `.`, which Bob IDE resolves against the open workspace.
 In Bob Shell, start from the project root, open `/skills` or type `$camel-`, and select one of the eleven public
 skills: `camel-start`, `camel-brainstorm`, `camel-migrate`, `camel-plan`, `camel-execute`, `camel-validate`,
 `camel-ship`, `camel-knowledge`, `camel-debug`, `camel-citrus` and `camel-prototype`. Enter the request after the skill name:
@@ -167,6 +168,7 @@ the skills, the required custom-agent fields and the read-only sandbox of the re
 `init` writes `.github/copilot-instructions.md`, the skills under `.github/skills/`, the custom agents under
 `.github/agents/`, the MCP servers in `.github/mcp.json` and a safety hook in `.github/hooks/camel-kit-safety.json`
 that denies destructive or secret-sensitive shell commands while leaving the normal permission prompts in place.
+Start Copilot CLI from the repository root and confirm folder trust after reviewing the generated config.
 Start by asking Copilot to "Use the `/camel-start` skill"; `/skills list` shows the project skills.
 
 [[pi]]

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import tempfile
@@ -82,6 +83,7 @@ def main():
     parser.add_argument("--work-dir", required=True, type=Path, help="new directory for the user home and workspace")
     parser.add_argument("--maven-repository", type=Path, help="optional Maven repository containing a local plugin build")
     parser.add_argument("--knowledge-index", type=Path, help="optional prebuilt Lucene index containing Camel docs")
+    parser.add_argument("--qwen", type=Path, help="Qwen CLI executable for a native host connection check")
     args = parser.parse_args()
     if shutil.which("jbang"):
         parser.error("run with a JDK and system utilities on PATH, without a JBang installation")
@@ -107,6 +109,17 @@ def main():
     assert props["camel.cli"] == "launcher"
     servers = json.loads((project / ".qwen/settings.json").read_text())["mcpServers"]
     assert set(servers) == {"camel", "camel-knowledge", "citrus"}
+    if args.qwen:
+        # Approvals are scoped to these generated servers and the temporary home.
+        qwen = str(args.qwen.resolve(strict=True))
+        for name in servers:
+            subprocess.run([qwen, "mcp", "approve", name], cwd=project, env=env, check=True, timeout=60)
+        listed = subprocess.run([qwen, "mcp", "list"], cwd=project, env=env, check=True,
+                                capture_output=True, text=True, timeout=180).stdout
+        for name in servers:
+            if not re.search(rf"(?m)^.*? {re.escape(name)}: .*? - Connected\s*$", listed):
+                raise AssertionError(f"Qwen did not connect to {name}: {listed}")
+            print(f"Qwen connected to {name}", flush=True)
     for offline in ("false", "true"):
         env["CAMEL_KIT_OFFLINE"] = offline
         for name, spec in servers.items():

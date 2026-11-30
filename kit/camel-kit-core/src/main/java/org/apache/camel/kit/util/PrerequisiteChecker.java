@@ -35,7 +35,9 @@ public final class PrerequisiteChecker {
         results.add(checkJava(cli.launcher() ? 21 : 17));
         if (cli.launcher()) {
             results.add(runSimpleCheck("Camel Launcher", new String[]{cli.executable(), "--version"}, false));
-            results.add(runSimpleCheck("JDK compiler", new String[]{"javac", "-version"}, false));
+            results.add(new CheckResult(
+                    "Java source launcher", CamelCli.sourceLauncherAvailable(), "jdk.compiler",
+                    "Use Java 21+ with the jdk.compiler module on PATH"));
         } else {
             results.add(runSimpleCheck("JBang", new String[]{cli.executable(), "version"}, false));
             results.add(checkCamelJBang());

@@ -17,6 +17,8 @@ import org.apache.camel.kit.util.ProcessRunner;
 public record CamelCli(String mode, String executable) {
     public static final CamelCli JBANG = new CamelCli("jbang", "jbang");
     public static final String RUNNER = ".camel-kit/mcp/McpRunner.java";
+    public static final List<String> ASSETS = List.of("McpRunner.java", "citrus-runner-pom.xml");
+    private static final String PACKAGE = "package org.apache.camel.kit.mcp;";
     private static final Duration TIMEOUT = Duration.ofSeconds(12);
 
     public CamelCli {
@@ -30,6 +32,10 @@ public record CamelCli(String mode, String executable) {
 
     public boolean launcher() {
         return "launcher".equals(mode);
+    }
+
+    public String mcpExecutable() {
+        return launcher() ? "java" : "jbang";
     }
 
     public List<String> mcpCommand(String server, DistributionConfig dist) {
@@ -51,7 +57,7 @@ public record CamelCli(String mode, String executable) {
             default -> throw new IllegalArgumentException("Unknown MCP server " + server);
         }
         List<String> args = new ArrayList<>();
-        args.add(launcher() ? "java" : executable);
+        args.add(mcpExecutable());
         if (!launcher())
             args.addAll(List.of("--repos", repos));
         if ("camel".equals(server))
@@ -76,8 +82,50 @@ public record CamelCli(String mode, String executable) {
         try (var input = CamelCli.class.getResourceAsStream("/mcp/" + filename)) {
             if (input == null)
                 throw new IOException("Missing packaged MCP asset " + filename);
-            return input.readAllBytes();
+            byte[] bytes = input.readAllBytes();
+            if ("McpRunner.java".equals(filename)) {
+                // JDK 22+ requires a source launcher's path to match its package.
+                String source = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                if (!source.startsWith(PACKAGE))
+                    throw new IOException("Unexpected packaged MCP source");
+                return source.substring(PACKAGE.length()).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            }
+            return bytes;
         }
+    }
+
+    public static boolean otherAgentUsesRunner(Path root, String activeConfig) {
+        for (String path : AgentRegistry.all().values().stream().map(AgentConfig::mcpConfigPath).distinct().toList()) {
+            if (activeConfig.equals(path))
+                continue;
+            Path file = root.resolve(path);
+            if (!Files.exists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                continue;
+            try {
+                ConfinedPaths.requirePath(root, file);
+                if (!Files.isRegularFile(file) || Files.size(file) > 1024 * 1024)
+                    return true;
+                if (Files.readString(file).contains(RUNNER))
+                    return true;
+            } catch (IOException | IllegalArgumentException e) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Only retire a copy that Kit can identify, including the original packaged source. */
+    public static boolean installedAsset(Path file) throws IOException {
+        String name = file.getFileName().toString();
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            return false;
+        byte[] expected = asset(name);
+        long length = Files.size(file);
+        if (length == expected.length)
+            return java.util.Arrays.equals(Files.readAllBytes(file), expected);
+        return "McpRunner.java".equals(name) && length == expected.length + PACKAGE.length()
+                && Files.readString(file)
+                        .equals(PACKAGE + new String(expected, java.nio.charset.StandardCharsets.UTF_8));
     }
 
     public static CamelCli select(Path root, String explicit, String invocation) throws IOException {
@@ -100,6 +148,10 @@ public record CamelCli(String mode, String executable) {
         if (requested == null) {
             probe = probeLauncher(launcher);
             requested = detect(probe.output(), probe.succeeded());
+            if (requested == null && System.getenv("CAMEL_KIT_LAUNCHER") == null
+                    && ProcessRunner.findOnPath("camel") == null) {
+                requested = "jbang";
+            }
         }
         if (requested == null) {
             throw new IllegalArgumentException(

@@ -39,7 +39,9 @@ For Spring Boot and Quarkus keep the target's existing Maven build and startup p
 Wait for the expected route to start. Generate a container-free test against that running route. Keep its assertions
 and stop the process you started in a finally block, including on test failure. On Linux the Citrus `camel:jbang:run` action loses the Launcher JAR arguments
 in its shell adapter. This was verified with 5.0.1, 5.0.2, 5.1.0 and 5.2.1. Mark an existing test
-with those lifecycle actions unverified and report the limitation. Do not silently remove actions from a test.
+with those lifecycle actions unverified and report the limitation. For later or untested Citrus releases, keep
+the route external until a test on that exact release starts it through Launcher, observes its output and fails
+when the expected output is absent. Do not silently remove actions from a test.
 
 Use the project Maven wrapper with Kit's runner POM to resolve the selected Citrus CLI. Use a fresh absolute
 classpath output file and read it as one argument. Pass the validated numeric Citrus and Camel versions

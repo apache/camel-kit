@@ -41,6 +41,7 @@ camel-kit init --here [options]
 | `--force` | `false` | Reinitialize a project that already has `.camel-kit/`. Preserves edits to shared files and catalog assets.
   See xref:getting-started.adoc#existing-project[Existing projects]
 | `--replace <path>` | none | Accept a shared file, a selected catalog file, or all selected files under a catalog directory.
+  For hosts with generated tool lists, naming the selected MCP config restores the current Kit tool lists.
   The option is repeatable. An ineligible path is rejected before generation
 | `--dry-run` | `false` | List changed paths, previous proposal moves and the count of unchanged catalog files. Runs the same validation as `init`, so an existing MCP configuration that cannot be merged is
   rejected here too
@@ -86,13 +87,23 @@ Changing the group alone would request an artifact that was never published.
 The explicit switch overrides the workspace's `camel.cli`. Without either setting, Kit checks the
 invoking plugin's backend or probes the actual Camel executable. An ambiguous wrapper requires an explicit
 choice. Select a distribution script with `CAMEL_KIT_LAUNCHER` when several installations are present.
-A separate JBang installation does not select the backend.
+Standalone init and its dry run select JBang when neither a Camel executable nor a Launcher override is
+present. JBang must answer its version probe. Generated JBang MCP commands use `jbang` on the agent's PATH;
+`CAMEL_KIT_JBANG` selects a custom executable for init's probe and Main run scripts.
 
 To migrate, close the agent and run `camel kit init --here --ai qwen --force --camel-cli=launcher`
 using the desired agent and repeating `--with-citrus-mcp` if enabled. Use `--dry-run` to inspect
-the regeneration, review any preserved skill conflicts, run `camel kit doctor`, then reopen the agent
+the regeneration and review any preserved skill conflicts. Set `CAMEL_KIT_LAUNCHER` to the runtime script
+matching `project.camelVersion` for Main, run `camel kit doctor`, then reopen the agent
 from the workspace root. Inspect the generated MCP commands alongside the workspace bootstrap before
 trusting the project. To switch back, rerun the same command with `--camel-cli=jbang`.
+Kit removes its unedited Launcher assets once other installed agent configs have stopped using them.
+
+A narrower MCP tool list survives regeneration. Doctor lists the omitted tools as a warning.
+To adopt Kit's current defaults, including tools introduced by an upgrade, run e.g.
+`camel kit init --here --force --ai qwen --replace .qwen/settings.json`, repeating
+`--with-citrus-mcp` if enabled. This restores the managed servers' allowlists while preserving
+explicit deny lists, disabled settings and unrelated servers.
 
 [[target]]
 === target

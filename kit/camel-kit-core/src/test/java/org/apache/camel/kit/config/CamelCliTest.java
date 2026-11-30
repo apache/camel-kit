@@ -48,6 +48,47 @@ class CamelCliTest {
         check(1, "JBang unavailable", launcher, jbang, "jbang");
     }
 
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void standaloneInitAndPreviewWithOnlyJavaAndJBang() throws Exception {
+        Path bin = Files.createDirectory(root.resolve("bin"));
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+        Files.createSymbolicLink(bin.resolve("java"), java);
+        script(bin.resolve("jbang"), "[ \"$1\" = version ] || exit 2\necho 0.1");
+        for (boolean preview : List.of(true, false)) {
+            var args = new java.util.ArrayList<>(
+                    List.of(java.toString(), "-cp", System.getProperty("java.class.path"),
+                            org.apache.camel.kit.CamelKitMain.class.getName(), "init", "--here", "--ai", "claude",
+                            "--no-fetch"));
+            if (preview)
+                args.add("--dry-run");
+            var cmd = new ProcessBuilder(args).directory(root.toFile()).redirectErrorStream(true)
+                    .redirectOutput(root.resolve("init.log").toFile());
+            cmd.environment().put("PATH", bin.toString());
+            cmd.environment().remove("CAMEL_KIT_LAUNCHER");
+            cmd.environment().remove("CAMEL_KIT_JBANG");
+            var process = cmd.start();
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+            assertEquals(0, process.exitValue(), Files.readString(root.resolve("init.log")));
+            assertEquals(!preview, Files.exists(root.resolve(".camel-kit/config.properties")));
+        }
+        assertTrue(Files.readString(root.resolve(".camel-kit/config.properties")).contains("camel.cli=jbang"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.Tag("cli-compat")
+    @EnabledOnOs(OS.WINDOWS)
+    void invalidPathEntryDoesNotHideJava() throws Exception {
+        Path bin = Path.of(System.getProperty("java.home"), "bin");
+        var cmd = new ProcessBuilder(
+                bin.resolve("java.exe").toString(), "-cp", System.getProperty("java.class.path"),
+                getClass().getName(), "--probe-java").redirectErrorStream(true);
+        cmd.environment().put("PATH", "\"bad\";" + bin);
+        var process = cmd.start();
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+        assertEquals(0, process.exitValue());
+    }
+
     private void script(Path file, String body) throws Exception {
         Files.writeString(file, "#!/bin/sh\n" + body + "\n");
         assertTrue(file.toFile().setExecutable(true));
@@ -70,6 +111,9 @@ class CamelCliTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if ("--probe-java".equals(args[0])) {
+            System.exit(CamelCli.sourceLauncherAvailable() ? 0 : 1);
+        }
         System.out.println(CamelCli.select(Path.of(args[0]), args.length > 1 ? args[1] : null, "camel-kit").mode());
     }
 }

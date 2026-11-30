@@ -87,6 +87,32 @@ class VersionPlaceholderResolverTest {
             }
             generator.generate(ctx, workflow);
             assertEquals(migrated, Files.readString(file));
+            Path runner = root.resolve(CamelCli.RUNNER);
+            if ("qwen".equals(name)) {
+                var process = new ProcessBuilder(
+                        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                        CamelCli.RUNNER).directory(root.toFile()).redirectErrorStream(true).start();
+                assertTrue(process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals(1, process.exitValue());
+                assertTrue(new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                        .contains("Expected --repos"));
+                Files.writeString(runner.resolveSibling("citrus-runner-pom.xml"), "local edits");
+            }
+            var replace = ManagedFiles.open(root, java.util.List.of(agent.mcpConfigPath()), name);
+            generator.generate(new InitContext(
+                    agent, name, root, root, root, "camel kit", dist, true, Printer.noop(),
+                    replace, new CamelCli("jbang", "/local/jbang")), workflow);
+            String restored = Files.readString(file);
+            assertFalse(restored.contains("/local/jbang"));
+            assertTrue(restored.contains("custom"));
+            assertTrue(restored.contains("camel_openapi_mock_guidance"));
+            assertFalse(Files.exists(runner));
+            if ("codex".equals(name)) {
+                assertTrue(restored.contains("private_tool"));
+                assertFalse(Files.exists(runner.resolveSibling("citrus-runner-pom.xml")));
+            } else {
+                assertEquals("local edits", Files.readString(runner.resolveSibling("citrus-runner-pom.xml")));
+            }
         }
     }
 

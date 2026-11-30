@@ -610,6 +610,12 @@ public class DoctorService {
                 if (!servers.has(name))
                     continue;
                 JsonNode server = servers.path(name);
+                if ("launcher".equals(config.getProperty("camel.cli")) && "bob2".equals(normalizedAgentName)
+                        && !".".equals(server.path("cwd").asText())) {
+                    findings.add(DoctorFinding.fail("mcp", relativize(root, mcpFile),
+                            "Bob MCP server '" + name + "' must start in the workspace root",
+                            "Regenerate the Bob MCP config with init --here --ai bob2 --force."));
+                }
                 var argv = new ArrayList<String>();
                 if (!openCodeSchema)
                     argv.add(server.path("command").asText());
@@ -1450,6 +1456,14 @@ public class DoctorService {
             return true;
         }
 
+        if (extra.isEmpty()) {
+            findings.add(DoctorFinding.warn("mcp", relativize(root, mcpFile),
+                    "MCP server '" + serverName + "' " + field + " restricts Kit tools: " + String.join(", ", missing),
+                    "Keep this restriction or use init --here --force --ai <agent> --replace " + relativize(root,
+                            mcpFile)
+                                                                                                                        + " to restore the current Kit tool lists."));
+            return true;
+        }
         List<String> problems = new ArrayList<>();
         if (!missing.isEmpty()) {
             problems.add("missing " + String.join(", ", missing));
@@ -1525,6 +1539,23 @@ public class DoctorService {
         }
     }
 
+    private boolean hasMainProject(Path root, Properties config) {
+        if (!"greenfield".equals(config.getProperty("project.type")))
+            return true;
+        try {
+            return org.apache.camel.kit.graph.parser.GraphParser.projectFiles(root).stream()
+                    .map(root::relativize)
+                    .filter(file -> !file.startsWith("docs") && !file.getName(0).toString().startsWith("."))
+                    .map(file -> file.getFileName().toString())
+                    .anyMatch(name -> name.equals("pom.xml") || name.equals("run.sh") || name.endsWith(".camel.yaml")
+                            || name.endsWith(".camel.yml") || name.endsWith(".camel.xml") || name.endsWith(".java")
+                            || name.endsWith(".groovy"));
+        } catch (RuntimeException e) {
+            // An incomplete scan cannot establish that the workspace is empty.
+            return true;
+        }
+    }
+
     private void checkPrerequisites(Path root, Properties config, List<DoctorFinding> findings) {
         ToolResult java = runTool(null, "java", "-version");
         if (java.available() && javaMajorVersion(java.output()) >= 17) {
@@ -1562,11 +1593,12 @@ public class DoctorService {
             String expected = config.getProperty("project.camelVersion", "");
             if (version == null
                     || ("main".equals(config.getProperty("project.runtime")) && !expected.equals(version))) {
-                String message
-                        = "Camel Launcher " + cli.executable() + " unavailable or incompatible with project Camel "
-                          + expected + " (found " + version + ")";
+                String message = version == null
+                        ? "Camel Launcher unavailable at " + cli.executable()
+                        : "Camel Launcher " + cli.executable() + " reports " + version + ", project expects "
+                          + expected;
                 String remedy = "Set CAMEL_KIT_LAUNCHER to the matching distribution script before running Main.";
-                findings.add("main".equals(config.getProperty("project.runtime"))
+                findings.add("main".equals(config.getProperty("project.runtime")) && hasMainProject(root, config)
                         ? DoctorFinding.fail("prerequisites", null, message, remedy)
                         : DoctorFinding.warn("prerequisites", null, message, remedy));
             } else {
@@ -1579,7 +1611,7 @@ public class DoctorService {
                         "Set JAVA_HOME and put its bin directory on PATH."));
             }
             try {
-                for (String asset : List.of("McpRunner.java", "citrus-runner-pom.xml")) {
+                for (String asset : CamelCli.ASSETS) {
                     Path file = root.resolve(".camel-kit/mcp").resolve(asset);
                     org.apache.camel.kit.util.ConfinedPaths.requirePath(root, file);
                     if (!Arrays.equals(Files.readAllBytes(file), CamelCli.asset(asset))) {
@@ -1594,7 +1626,7 @@ public class DoctorService {
             return;
         }
 
-        if (runTool(null, CamelCli.configured("jbang").executable(), "version").available()) {
+        if (runTool(null, "jbang", "version").available()) {
             findings.add(DoctorFinding.pass("prerequisites", null,
                     "JBang is available for MCP server launch commands",
                     "No action required."));

@@ -38,8 +38,9 @@ class McpConfigGenerator {
                         CamelCli.asset("citrus-runner-pom.xml"));
             }
             String processed = render(ctx, workflow);
+            boolean resetTools = ctx.files().requestedMcpTools(ctx.agent().mcpConfigPath());
             if ("toml".equals(ctx.agent().mcpConfigFormat())) {
-                new CodexConfigMerger().merge(configFile, processed, ctx.withCitrusMcp());
+                new CodexConfigMerger(resetTools).merge(configFile, processed, ctx.withCitrusMcp());
             } else if ("opencode".equals(ctx.agentName())) {
                 new OpenCodeConfigMerger().merge(configFile, processed, ctx.withCitrusMcp());
             } else {
@@ -57,7 +58,7 @@ class McpConfigGenerator {
                                 "tools")) {
                             JsonNode allowed = server.path(field);
                             JsonNode selected = previous.path(field);
-                            if (allowed.isArray() && selected.isArray() && allowed.valueStream().toList()
+                            if (!resetTools && allowed.isArray() && selected.isArray() && allowed.valueStream().toList()
                                     .containsAll(selected.valueStream().toList())) {
                                 server.set(field, selected);
                             }
@@ -96,6 +97,15 @@ class McpConfigGenerator {
                 }
             }
 
+            if (!ctx.cli().launcher() && Files.exists(ctx.projectDir().resolve(CamelCli.RUNNER).getParent())
+                    && !CamelCli.otherAgentUsesRunner(ctx.projectDir(), ctx.agent().mcpConfigPath())) {
+                for (String name : CamelCli.ASSETS) {
+                    Path file = ctx.projectDir().resolve(".camel-kit/mcp").resolve(name);
+                    if (CamelCli.installedAsset(file))
+                        Files.delete(file);
+                }
+            }
+
             ctx.printer().println(AnsiColors.green("✓") + " MCP config created for " + ctx.agent().name());
         } catch (InvalidAgentConfigurationException e) {
             throw e;
@@ -115,7 +125,7 @@ class McpConfigGenerator {
     static void preflight(InitContext ctx) throws IOException {
         if ("toml".equals(ctx.agent().mcpConfigFormat())) {
             // The merge itself is checked, with the block initialization will write, not only the existing file.
-            new CodexConfigMerger().validate(
+            new CodexConfigMerger(ctx.files().requestedMcpTools(ctx.agent().mcpConfigPath())).validate(
                     ctx.projectDir().resolve(ctx.agent().mcpConfigPath()),
                     render(ctx, WorkflowManifestLoader.loadDefault()), ctx.withCitrusMcp());
         } else if (!"opencode".equals(ctx.agentName())) {
@@ -168,10 +178,11 @@ class McpConfigGenerator {
         data.put("KNOWLEDGE_TOOLS_JSON", toJsonArray(knowledgeServer.allowedTools()));
         data.put("KNOWLEDGE_DESCRIPTION", knowledgeServer.description());
 
+        data.put("LAUNCHER", ctx.cli().launcher());
+        data.put("MCP_EXECUTABLE", JSON_MAPPER.writeValueAsString(ctx.cli().mcpExecutable()));
         boolean combined = "opencode".equals(ctx.agentName());
         for (var entry : Map.of("camel", "CAMEL", "camel-knowledge", "KNOWLEDGE", "citrus", "CITRUS").entrySet()) {
             var command = ctx.cli().mcpCommand(entry.getKey(), ctx.distribution());
-            data.put("MCP_EXECUTABLE", JSON_MAPPER.writeValueAsString(command.getFirst()));
             data.put(entry.getValue() + "_ARGV", toJsonArray(combined ? command : command.subList(1, command.size())));
         }
         data.put("CITRUS_ENABLED", ctx.withCitrusMcp());

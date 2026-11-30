@@ -76,7 +76,7 @@ camel kit init --here [options]
 | `--record-baseline` | `false` | Run the existing project's build and tests once to record baseline results; never runs during `--dry-run` |
 | `--source-platform` | `auto` | Source platform for migration: `mulesoft`, `camel`, `biztalk`, `auto` |
 | `--force` | `false` | Reinitialize a project that already has `.camel-kit/`. Preserves edits to shared files and catalog assets |
-| `--replace <path>` | none | Accept a shared file, a selected catalog file, or the selected assets in a catalog directory (repeatable) |
+| `--replace <path>` | none | Accept a shared file, a selected catalog file, or the selected assets in a catalog directory, or the current tool lists for the selected MCP config (repeatable) |
 | `--dry-run` | `false` | Preview create, replace, merge, preserve and remove actions for shared and catalog files |
 | `--silent` | `false` | Suppress all output (no banner, no TUI, no progress, no summary) -- useful for CI/scripted environments |
 | `-V`, `--version` | -- | Print camel-kit version and exit |
@@ -157,7 +157,7 @@ Prerequisites:
 ```
 
 Development Kit accepts `init --camel-cli=jbang|launcher`. The switch overrides the saved workspace backend,
-then Kit checks the actual CLI invocation. Set `CAMEL_KIT_LAUNCHER` to select a specific distribution script.
+then Kit checks the actual CLI invocation. Standalone init and dry-run use JBang when both the Camel executable and Launcher override are absent. The generated MCP command requires `jbang` on the agent’s PATH. Set `CAMEL_KIT_LAUNCHER` to select a specific distribution script.
 See [Launcher installation and verification](modules/ROOT/pages/getting-started.adoc#camel-launcher).
 The prerequisite summary is informational after backend selection. Design and planning work without Camel JBang; only execution and verification need it.
 

@@ -73,7 +73,7 @@ public class InitCommand extends CamelKitCommand {
     public boolean dryRun;
 
     @OptionList(parser = KitOptionParser.class, name = "replace",
-                description = "Replace a shared file, a selected catalog file, or the selected files in a catalog directory (repeatable)",
+                description = "Replace a shared file, a selected catalog file, or a catalog directory, or the selected agent's MCP tool lists (repeatable)",
                 valueSeparator = OptionList.NO_SEPARATOR)
     public List<String> replace;
     @Option(parser = KitOptionParser.class, name = "replace-wrapper",
@@ -174,7 +174,7 @@ public class InitCommand extends CamelKitCommand {
             selectedCli = CamelCli.select(resolvedTargetDir, camelCli,
                     qualifiedName(parent != null ? parent : main));
         } catch (IOException | IllegalArgumentException e) {
-            err.println(e.getMessage());
+            printer().println(red("Error: " + e.getMessage()));
             return 1;
         }
         if (dryRun) {

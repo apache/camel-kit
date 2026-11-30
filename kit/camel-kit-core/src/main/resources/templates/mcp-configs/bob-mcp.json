@@ -1,21 +1,24 @@
 {
   "mcpServers": {
     "camel": {
-      "command": {MCP_EXECUTABLE},
+      {#if LAUNCHER}"cwd": ".",
+      {/if}"command": {MCP_EXECUTABLE},
       "args": {CAMEL_ARGV},
       "description": "Apache Camel MCP Server - Component catalog, validation, and security analysis",
       "autoApprove": {CAMEL_TOOLS_JSON},
       "alwaysAllow": {CAMEL_TOOLS_JSON}
     },
     "camel-knowledge": {
-      "command": {MCP_EXECUTABLE},
+      {#if LAUNCHER}"cwd": ".",
+      {/if}"command": {MCP_EXECUTABLE},
       "args": {KNOWLEDGE_ARGV},
       "description": "{KNOWLEDGE_DESCRIPTION}",
       "autoApprove": {KNOWLEDGE_TOOLS_JSON},
       "alwaysAllow": {KNOWLEDGE_TOOLS_JSON}
     }{#if CITRUS_ENABLED},
     "citrus": {
-      "command": {MCP_EXECUTABLE},
+      {#if LAUNCHER}"cwd": ".",
+      {/if}"command": {MCP_EXECUTABLE},
       "args": {CITRUS_ARGV},
       "description": "{CITRUS_DESCRIPTION}",
       "autoApprove": {CITRUS_TOOLS_JSON},

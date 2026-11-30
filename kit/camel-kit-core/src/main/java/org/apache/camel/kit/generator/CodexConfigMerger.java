@@ -12,6 +12,12 @@ import org.tomlj.TomlTable;
 
 final class CodexConfigMerger {
 
+    private final boolean resetTools;
+
+    CodexConfigMerger(boolean resetTools) {
+        this.resetTools = resetTools;
+    }
+
     static final String BEGIN_MARKER = "# BEGIN CAMEL-KIT MANAGED MCP SERVERS";
     static final String END_MARKER = "# END CAMEL-KIT MANAGED MCP SERVERS";
 
@@ -117,7 +123,8 @@ final class CodexConfigMerger {
             if (source == null)
                 continue;
             var allowed = next.getArray(key + ".enabled_tools").toList();
-            var enabled = source.get("enabled_tools") instanceof org.tomlj.TomlArray tools ? tools.toList() : allowed;
+            var enabled = !resetTools && source.get("enabled_tools") instanceof org.tomlj.TomlArray tools
+                    ? tools.toList() : allowed;
             if (allowed.equals(enabled) && source.get("disabled_tools") == null
                     && !Boolean.FALSE.equals(source.get("enabled"))) {
                 continue;

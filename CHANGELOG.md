@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `init --camel-cli=jbang|launcher` selects and saves the Camel CLI backend. Launcher workspaces use
-  managed Java runners for MCP and verify Main with a fixed-version Camel executable (#110).
+  managed Java runners for MCP and verify Main with a fixed-version Camel executable (#110). Standalone init
+  can use JBang with no `camel` on PATH. Doctor reports narrowed MCP tool lists as warnings.
+  Name the agent’s MCP config with `init --force --replace <path>` to adopt the current Kit allowlists.
 
 - Bare `/camel-validate` writes a project report even during a migration. Pass a pipeline ID to refresh its report.
   `/camel-citrus` and Execute now select the project’s pinned Citrus JBang runner when the Camel test plugin

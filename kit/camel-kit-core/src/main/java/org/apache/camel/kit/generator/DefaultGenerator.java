@@ -84,7 +84,8 @@ public class DefaultGenerator implements AgentGenerator {
             Path commands = ctx.agent().generatesCommandStubs() ? root.resolve(ctx.agent().commandDirectory()) : skills;
             var preview = new InitContext(
                     ctx.agent(), ctx.agentName(), commands, skills, root, ctx.commandPrefix(),
-                    ctx.distribution(), ctx.withCitrusMcp(), Printer.noop());
+                    ctx.distribution(), ctx.withCitrusMcp(), Printer.noop(), ManagedFiles.unrestricted(root),
+                    ctx.cli());
             var generator = new DefaultGenerator();
             var workflow = WorkflowManifestLoader.loadDefault();
             generator.installCatalog(preview, workflow);

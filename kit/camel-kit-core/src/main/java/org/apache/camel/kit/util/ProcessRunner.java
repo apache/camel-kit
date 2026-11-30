@@ -31,19 +31,12 @@ public final class ProcessRunner {
 
         Process process = null;
         try {
-            if (java.io.File.separatorChar == '\\' && !Path.of(command[0]).isAbsolute()) {
-                for (String folder : System.getenv("PATH").split(java.io.File.pathSeparator)) {
-                    Path dir = Path.of(folder);
-                    for (String suffix : new String[]{".exe", ".cmd", ".bat"}) {
-                        Path file = dir.resolve(command[0] + suffix);
-                        if (java.nio.file.Files.isRegularFile(file)) {
-                            command = command.clone();
-                            command[0] = file.toAbsolutePath().toString();
-                            break;
-                        }
-                    }
-                    if (Path.of(command[0]).isAbsolute())
-                        break;
+            if (java.io.File.separatorChar == '\\' && Path.of(command[0]).getNameCount() == 1
+                    && !Path.of(command[0]).isAbsolute()) {
+                Path file = findOnPath(command[0]);
+                if (file != null) {
+                    command = command.clone();
+                    command[0] = file.toString();
                 }
             }
             ProcessBuilder pb = new ProcessBuilder(command);
@@ -73,6 +66,26 @@ public final class ProcessRunner {
             }
             return new Result(false, -1, "");
         }
+    }
+
+    public static Path findOnPath(String command) {
+        boolean windows = java.io.File.separatorChar == '\\';
+        var suffixes = windows && !command.contains(".")
+                ? java.util.List.of(".exe", ".cmd", ".bat", ".com") : java.util.List.of("");
+        for (String entry : System.getenv().getOrDefault("PATH", "").split(java.io.File.pathSeparator, -1)) {
+            try {
+                Path directory = Path.of(entry);
+                for (String suffix : suffixes) {
+                    Path candidate = directory.resolve(command + suffix);
+                    if (java.nio.file.Files.isRegularFile(candidate)
+                            && (windows || java.nio.file.Files.isExecutable(candidate)))
+                        return candidate.toAbsolutePath();
+                }
+            } catch (java.nio.file.InvalidPathException ignored) {
+                // An invalid PATH entry does not invalidate the remaining search locations.
+            }
+        }
+        return null;
     }
 
     private static void drain(Process process, StringBuffer output) {

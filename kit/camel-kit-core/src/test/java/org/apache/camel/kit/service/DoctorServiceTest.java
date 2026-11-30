@@ -1751,6 +1751,19 @@ class DoctorServiceTest {
                 "Run camel-kit init --here --ai <agent>"));
     }
 
+    @Test
+    void narrowerQwenToolListWarnsWithTheExactRegenerationPath() throws Exception {
+        createHealthyWorkspace(tempDir, QWEN);
+        String path = AgentRegistry.get(QWEN).mcpConfigPath();
+        Path file = tempDir.resolve(path);
+        ObjectNode config = (ObjectNode) MAPPER.readTree(file.toFile());
+        ((com.fasterxml.jackson.databind.node.ArrayNode) config.at("/mcpServers/camel/includeTools")).remove(0);
+        MAPPER.writeValue(file.toFile(), config);
+        var result = new DoctorService().inspect(new DoctorRequest(tempDir));
+        assertFalse(result.hasFailures(), result.findings().toString());
+        assertTrue(hasFinding(result, DoctorFinding.Status.WARN, "mcp", "restricts Kit tools", "--replace " + path));
+    }
+
     private void createHealthyWorkspace(Path root, String agentName) throws Exception {
         AgentConfig agent = AgentRegistry.get(agentName);
         Files.createDirectories(root.resolve(".camel-kit"));
