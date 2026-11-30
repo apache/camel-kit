@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 /**
  * Runs short-lived external commands with timeout-bound output capture.
@@ -77,15 +78,13 @@ public final class ProcessRunner {
     }
 
     private static void stopProbe(Process process) {
-        try {
-            // A command shim can leave its child holding the working directory after the shim exits.
-            var children = process.descendants().toList().reversed();
-            children.forEach(ProcessHandle::destroyForcibly);
-            var exits = children.stream().map(ProcessHandle::onExit).toArray(CompletableFuture[]::new);
-            CompletableFuture.allOf(exits).completeOnTimeout(null, 1, TimeUnit.SECONDS).join();
-        } finally {
-            process.destroyForcibly().onExit().completeOnTimeout(null, 1, TimeUnit.SECONDS).join();
-        }
+        // Stop the shim first so it cannot advance to its next command when a child exits.
+        var children = process.descendants().toList();
+        process.destroyForcibly();
+        children.forEach(ProcessHandle::destroyForcibly);
+        var exits = Stream.concat(Stream.of(process.toHandle()), children.stream())
+                .map(ProcessHandle::onExit).toArray(CompletableFuture<?>[]::new);
+        CompletableFuture.allOf(exits).completeOnTimeout(null, 1, TimeUnit.SECONDS).join();
     }
 
     public static Optional<Path> findOnPath(String searchPath, String command) {

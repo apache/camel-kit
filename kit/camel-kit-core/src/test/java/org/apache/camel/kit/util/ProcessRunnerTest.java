@@ -28,12 +28,13 @@ class ProcessRunnerTest {
     @Tag("cli-compat")
     void timedOutProbeReleasesItsChildAndWorkingDirectory(@TempDir Path root) throws Exception {
         Path pid = root.resolve("child.pid");
-        var result = ProcessRunner.run(root, Duration.ofSeconds(3), javaExecutable().toString(), "-cp",
+        var result = ProcessRunner.run(root, Duration.ofSeconds(5), javaExecutable().toString(), "-cp",
                 System.getProperty("java.class.path"), getClass().getName(), pid.toString());
         assertFalse(result.completed());
         var child = ProcessHandle.of(Long.parseLong(Files.readString(pid)));
         try {
             assertFalse(child.map(ProcessHandle::isAlive).orElse(false), "timed-out probe left its child running");
+            assertFalse(Files.exists(root.resolve("continued")), "timed-out wrapper continued after its child exited");
         } finally {
             child.ifPresent(ProcessHandle::destroyForcibly);
         }
@@ -49,6 +50,7 @@ class ProcessRunnerTest {
                 ProcessRunnerTest.class.getName()).inheritIO().start();
         Files.writeString(Path.of(args[0]), Long.toString(child.pid()));
         child.waitFor();
+        Files.createFile(Path.of(args[0]).resolveSibling("continued"));
     }
 
     private static Path javaExecutable() {
