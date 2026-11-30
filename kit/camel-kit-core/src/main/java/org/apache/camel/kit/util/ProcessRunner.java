@@ -78,12 +78,18 @@ public final class ProcessRunner {
     }
 
     private static void stopProbe(Process process) {
-        // Stop the shim first so it cannot advance to its next command when a child exits.
-        var children = process.descendants().toList();
-        process.destroyForcibly();
+        List<ProcessHandle> children;
+        try {
+            children = process.descendants().toList();
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            children = List.of();
+        } finally {
+            // Stop the shim first so it cannot advance to its next command when a child exits.
+            process.destroyForcibly();
+        }
         children.forEach(ProcessHandle::destroyForcibly);
-        var exits = Stream.concat(Stream.of(process.toHandle()), children.stream())
-                .map(ProcessHandle::onExit).toArray(CompletableFuture<?>[]::new);
+        var exits = Stream.concat(Stream.of(process.onExit()), children.stream().map(ProcessHandle::onExit))
+                .toArray(CompletableFuture<?>[]::new);
         CompletableFuture.allOf(exits).completeOnTimeout(null, 1, TimeUnit.SECONDS).join();
     }
 
