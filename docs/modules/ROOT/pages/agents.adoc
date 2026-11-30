@@ -127,7 +127,8 @@ camel-kit init my-integration --ai antigravity
 inherited MCP access, `camel-ship-worker` with read and search tools for Ship stages), the role
 personas under `.agents/camel-kit-personas/` and the MCP servers in `.agents/mcp_config.json` (two by default; three with `--with-citrus-mcp`). Open the
 project root in Antigravity and invoke `/camel-start` in the CLI, or ask it to use the `camel-start` skill by name;
-`/skills` lists the native skills and `/mcp` the connections.
+`/skills` lists the native skills and `/mcp` the connections. Launcher-mode MCP startup in Antigravity IDE
+is unverified. The generated Java command resolves its source file relative to the project root.
 
 The primary conversation owns questions, approvals, orchestration and report writes, and dispatches independent
 tasks with the native `invoke_subagent`; the children inherit the workspace permissions and MCP servers. Tool calls

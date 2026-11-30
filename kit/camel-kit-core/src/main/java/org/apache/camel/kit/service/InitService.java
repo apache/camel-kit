@@ -109,7 +109,9 @@ public class InitService {
         }
         Path mcpConfig = targetDir.resolve(agent.mcpConfigPath());
         changes.add(change(targetDir, mcpConfig,
-                Files.exists(mcpConfig) ? ManagedFiles.Action.MERGE : ManagedFiles.Action.CREATE));
+                !Files.exists(mcpConfig) ? ManagedFiles.Action.CREATE
+                        : files.requestedMcpTools(agent.mcpConfigPath()) ? ManagedFiles.Action.RESET_TOOLS
+                        : ManagedFiles.Action.MERGE));
         return changes;
     }
 

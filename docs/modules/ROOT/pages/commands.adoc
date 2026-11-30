@@ -88,7 +88,8 @@ The explicit switch overrides the workspace's `camel.cli`. Without either settin
 invoking plugin's backend or probes the actual Camel executable. An ambiguous wrapper requires an explicit
 choice. Select a distribution script with `CAMEL_KIT_LAUNCHER` when several installations are present.
 Standalone init and its dry run select JBang when neither a Camel executable nor a Launcher override is
-present. JBang must answer its version probe. Generated JBang MCP commands use `jbang` on the agent's PATH;
+present. For bare command names, Kit searches absolute directories in PATH and skips malformed entries.
+JBang must answer its version probe. Generated JBang MCP commands use `jbang` on the agent's PATH;
 `CAMEL_KIT_JBANG` selects a custom executable for init's probe and Main run scripts.
 
 To migrate, close the agent and run `camel kit init --here --ai qwen --force --camel-cli=launcher`
@@ -99,7 +100,7 @@ from the workspace root. Inspect the generated MCP commands alongside the worksp
 trusting the project. To switch back, rerun the same command with `--camel-cli=jbang`.
 Kit removes its unedited Launcher assets once other installed agent configs have stopped using them.
 
-A narrower MCP tool list survives regeneration. Doctor lists the omitted tools as a warning.
+A narrower MCP tool list survives regeneration. Init names each server whose list it kept. Doctor lists the omitted tools as a warning.
 To adopt Kit's current defaults, including tools introduced by an upgrade, run e.g.
 `camel kit init --here --force --ai qwen --replace .qwen/settings.json`, repeating
 `--with-citrus-mcp` if enabled. This restores the managed servers' allowlists while preserving

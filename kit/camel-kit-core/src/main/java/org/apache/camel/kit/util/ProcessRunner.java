@@ -1,11 +1,16 @@
 package org.apache.camel.kit.util;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Runs short-lived external commands with timeout-bound output capture.
@@ -31,13 +36,12 @@ public final class ProcessRunner {
 
         Process process = null;
         try {
-            if (java.io.File.separatorChar == '\\' && Path.of(command[0]).getNameCount() == 1
-                    && !Path.of(command[0]).isAbsolute()) {
-                Path file = findOnPath(command[0]);
-                if (file != null) {
-                    command = command.clone();
-                    command[0] = file.toString();
-                }
+            if (Path.of(command[0]).getParent() == null && Path.of(command[0]).getRoot() == null) {
+                var file = findOnPath(System.getenv("PATH"), command[0]);
+                if (file.isEmpty())
+                    return new Result(false, -1, "");
+                command = command.clone();
+                command[0] = file.get().toString();
             }
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.environment().putAll(environment);
@@ -68,24 +72,29 @@ public final class ProcessRunner {
         }
     }
 
-    public static Path findOnPath(String command) {
-        boolean windows = java.io.File.separatorChar == '\\';
+    public static Optional<Path> findOnPath(String searchPath, String command) {
+        if (searchPath == null || searchPath.isBlank())
+            return Optional.empty();
+        boolean windows = File.separatorChar == '\\';
         var suffixes = windows && !command.contains(".")
-                ? java.util.List.of(".exe", ".cmd", ".bat", ".com") : java.util.List.of("");
-        for (String entry : System.getenv().getOrDefault("PATH", "").split(java.io.File.pathSeparator, -1)) {
+                ? List.of(".exe", ".cmd", ".bat", ".com") : List.of("");
+        for (String entry : searchPath.split(File.pathSeparator, -1)) {
             try {
                 Path directory = Path.of(entry);
+                // Resolve bare commands only in absolute PATH directories.
+                if (!directory.isAbsolute())
+                    continue;
                 for (String suffix : suffixes) {
                     Path candidate = directory.resolve(command + suffix);
-                    if (java.nio.file.Files.isRegularFile(candidate)
-                            && (windows || java.nio.file.Files.isExecutable(candidate)))
-                        return candidate.toAbsolutePath();
+                    if (Files.isRegularFile(candidate)
+                            && (windows || Files.isExecutable(candidate)))
+                        return Optional.of(candidate);
                 }
-            } catch (java.nio.file.InvalidPathException ignored) {
+            } catch (InvalidPathException ignored) {
                 // An invalid PATH entry does not invalidate the remaining search locations.
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     private static void drain(Process process, StringBuffer output) {

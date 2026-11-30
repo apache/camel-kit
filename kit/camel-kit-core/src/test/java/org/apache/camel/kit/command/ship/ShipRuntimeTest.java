@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.camel.kit.util.ProcessRunner;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -70,7 +72,7 @@ class ShipRuntimeTest {
         String searchPath = String.join(File.pathSeparator,
                 first.toString(), "", second.toString());
 
-        Optional<Path> found = ShipRuntime.findOnPath(searchPath, "pi");
+        Optional<Path> found = ProcessRunner.findOnPath(searchPath, "pi");
 
         assertEquals(Optional.of(second.resolve("pi")), found);
     }
@@ -83,15 +85,15 @@ class ShipRuntimeTest {
         Files.setPosixFilePermissions(
                 directory.resolve("pi"), PosixFilePermissions.fromString("rw-------"));
 
-        assertEquals(Optional.empty(), ShipRuntime.findOnPath(directory.toString(), "pi"));
+        assertEquals(Optional.empty(), ProcessRunner.findOnPath(directory.toString(), "pi"));
     }
 
     @Test
     void returnsEmptyForMissingOrBlankSearchPaths() {
-        assertEquals(Optional.empty(), ShipRuntime.findOnPath(null, "pi"));
-        assertEquals(Optional.empty(), ShipRuntime.findOnPath("  ", "pi"));
+        assertEquals(Optional.empty(), ProcessRunner.findOnPath(null, "pi"));
+        assertEquals(Optional.empty(), ProcessRunner.findOnPath("  ", "pi"));
         assertEquals(Optional.empty(),
-                ShipRuntime.findOnPath(tempDir.resolve("absent").toString(), "pi"));
+                ProcessRunner.findOnPath(tempDir.resolve("absent").toString(), "pi"));
     }
 
     @Test
@@ -101,10 +103,10 @@ class ShipRuntimeTest {
         writeExecutable(relative.resolve("pi"));
         String relativeEntry = Path.of("").toAbsolutePath().relativize(relative).toString();
 
-        assertEquals(Optional.empty(), ShipRuntime.findOnPath(relativeEntry, "pi"),
+        assertEquals(Optional.empty(), ProcessRunner.findOnPath(relativeEntry, "pi"),
                 "relative PATH entries must never resolve against the working directory");
         assertEquals(Optional.of(relative.resolve("pi")),
-                ShipRuntime.findOnPath(relative.toString(), "pi"),
+                ProcessRunner.findOnPath(relative.toString(), "pi"),
                 "the same directory is discoverable through its absolute entry");
     }
 

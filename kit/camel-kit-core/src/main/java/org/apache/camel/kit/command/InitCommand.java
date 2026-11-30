@@ -223,6 +223,7 @@ public class InitCommand extends CamelKitCommand {
                 case MOVE -> green("move    ");
                 case CREATE -> green("create  ");
                 case REFRESH -> green("replace ");
+                case RESET_TOOLS -> green("reset tool lists");
                 case MERGE -> green("merge   ");
                 case REMOVE -> green("remove  ");
                 case PRESERVE -> yellow("preserve");
@@ -239,6 +240,9 @@ public class InitCommand extends CamelKitCommand {
             printer().println("  " + unchanged + " unchanged catalog files");
         }
         printer().println(dim("  merge: Camel Kit's block or servers are added and your content is kept."));
+        if (changes.stream().anyMatch(change -> change.action() == ManagedFiles.Action.RESET_TOOLS))
+            printer().println(dim(
+                    "  reset tool lists: restore Kit's current allowlists and keep explicit deny lists and unrelated servers."));
         printer().println(
                 dim("  preserve: the file stays as it is. Use --replace <path> to accept a file or the selected assets in a catalog directory."));
         printer().println(dim(

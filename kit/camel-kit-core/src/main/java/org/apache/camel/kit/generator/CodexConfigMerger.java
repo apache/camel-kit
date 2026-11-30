@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.tomlj.Toml;
 import org.tomlj.TomlParseResult;
@@ -14,7 +15,10 @@ final class CodexConfigMerger {
 
     private final boolean resetTools;
 
-    CodexConfigMerger(boolean resetTools) {
+    private final Consumer<String> narrowerList;
+
+    CodexConfigMerger(boolean resetTools, Consumer<String> narrowerList) {
+        this.narrowerList = narrowerList;
         this.resetTools = resetTools;
     }
 
@@ -125,6 +129,8 @@ final class CodexConfigMerger {
             var allowed = next.getArray(key + ".enabled_tools").toList();
             var enabled = !resetTools && source.get("enabled_tools") instanceof org.tomlj.TomlArray tools
                     ? tools.toList() : allowed;
+            if (allowed.containsAll(enabled) && !enabled.containsAll(allowed))
+                narrowerList.accept(name);
             if (allowed.equals(enabled) && source.get("disabled_tools") == null
                     && !Boolean.FALSE.equals(source.get("enabled"))) {
                 continue;

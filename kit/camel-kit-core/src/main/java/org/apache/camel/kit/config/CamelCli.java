@@ -149,7 +149,7 @@ public record CamelCli(String mode, String executable) {
             probe = probeLauncher(launcher);
             requested = detect(probe.output(), probe.succeeded());
             if (requested == null && System.getenv("CAMEL_KIT_LAUNCHER") == null
-                    && ProcessRunner.findOnPath("camel") == null) {
+                    && ProcessRunner.findOnPath(System.getenv("PATH"), "camel").isEmpty()) {
                 requested = "jbang";
             }
         }

@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.camel.kit.util.ProcessRunner;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -78,12 +80,14 @@ class CamelCliTest {
     @Test
     @org.junit.jupiter.api.Tag("cli-compat")
     @EnabledOnOs(OS.WINDOWS)
-    void invalidPathEntryDoesNotHideJava() throws Exception {
+    void mixedCaseWindowsPathSkipsInvalidEntriesAndFindsCommandShims() throws Exception {
         Path bin = Path.of(System.getProperty("java.home"), "bin");
+        Files.writeString(root.resolve("kit-probe.cmd"), "@echo off\r\necho shim-found\r\n");
         var cmd = new ProcessBuilder(
                 bin.resolve("java.exe").toString(), "-cp", System.getProperty("java.class.path"),
-                getClass().getName(), "--probe-java").redirectErrorStream(true);
-        cmd.environment().put("PATH", "\"bad\";" + bin);
+                getClass().getName(), "--probe-shim").redirectErrorStream(true);
+        cmd.environment().keySet().removeIf(key -> key.equalsIgnoreCase("PATH"));
+        cmd.environment().put("Path", "\"bad\";.;" + root);
         var process = cmd.start();
         assertTrue(process.waitFor(30, TimeUnit.SECONDS));
         assertEquals(0, process.exitValue());
@@ -111,8 +115,9 @@ class CamelCliTest {
     }
 
     public static void main(String[] args) throws Exception {
-        if ("--probe-java".equals(args[0])) {
-            System.exit(CamelCli.sourceLauncherAvailable() ? 0 : 1);
+        if ("--probe-shim".equals(args[0])) {
+            var result = ProcessRunner.run(java.time.Duration.ofSeconds(5), "kit-probe");
+            System.exit(result.succeeded() && "shim-found".equals(result.output()) ? 0 : 1);
         }
         System.out.println(CamelCli.select(Path.of(args[0]), args.length > 1 ? args[1] : null, "camel-kit").mode());
     }

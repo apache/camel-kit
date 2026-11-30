@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -39,8 +40,9 @@ class McpConfigGenerator {
             }
             String processed = render(ctx, workflow);
             boolean resetTools = ctx.files().requestedMcpTools(ctx.agent().mcpConfigPath());
+            var narrowed = new LinkedHashSet<String>();
             if ("toml".equals(ctx.agent().mcpConfigFormat())) {
-                new CodexConfigMerger(resetTools).merge(configFile, processed, ctx.withCitrusMcp());
+                new CodexConfigMerger(resetTools, narrowed::add).merge(configFile, processed, ctx.withCitrusMcp());
             } else if ("opencode".equals(ctx.agentName())) {
                 new OpenCodeConfigMerger().merge(configFile, processed, ctx.withCitrusMcp());
             } else {
@@ -58,9 +60,14 @@ class McpConfigGenerator {
                                 "tools")) {
                             JsonNode allowed = server.path(field);
                             JsonNode selected = previous.path(field);
-                            if (!resetTools && allowed.isArray() && selected.isArray() && allowed.valueStream().toList()
-                                    .containsAll(selected.valueStream().toList())) {
+                            if (resetTools || !allowed.isArray() || !selected.isArray())
+                                continue;
+                            var defaults = allowed.valueStream().toList();
+                            var previousTools = selected.valueStream().toList();
+                            if (defaults.containsAll(previousTools)) {
                                 server.set(field, selected);
+                                if (!previousTools.containsAll(defaults))
+                                    narrowed.add(entry.getKey());
                             }
                         }
                         for (String field : List.of("excludeTools", "disabledTools")) {
@@ -106,6 +113,10 @@ class McpConfigGenerator {
                 }
             }
 
+            for (String name : narrowed) {
+                ctx.printer().println("Kept narrower MCP tool list for '" + name + "'. Use --force --replace "
+                                      + ctx.agent().mcpConfigPath() + " to restore Kit's tool lists.");
+            }
             ctx.printer().println(AnsiColors.green("✓") + " MCP config created for " + ctx.agent().name());
         } catch (InvalidAgentConfigurationException e) {
             throw e;
@@ -125,7 +136,8 @@ class McpConfigGenerator {
     static void preflight(InitContext ctx) throws IOException {
         if ("toml".equals(ctx.agent().mcpConfigFormat())) {
             // The merge itself is checked, with the block initialization will write, not only the existing file.
-            new CodexConfigMerger(ctx.files().requestedMcpTools(ctx.agent().mcpConfigPath())).validate(
+            new CodexConfigMerger(ctx.files().requestedMcpTools(ctx.agent().mcpConfigPath()), name -> {
+            }).validate(
                     ctx.projectDir().resolve(ctx.agent().mcpConfigPath()),
                     render(ctx, WorkflowManifestLoader.loadDefault()), ctx.withCitrusMcp());
         } else if (!"opencode".equals(ctx.agentName())) {

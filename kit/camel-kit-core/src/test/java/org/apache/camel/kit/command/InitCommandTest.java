@@ -269,6 +269,36 @@ class InitCommandTest {
         assertTrue(rejected.output().contains("Cannot replace 'pom.xml'"), rejected.output());
     }
 
+    @Test
+    void reinitializationReportsNarrowedToolsAndPreviewsAnExplicitReset(@TempDir Path project) throws Exception {
+        var output = new CapturingPrinter();
+        var init = initCommand(project, output);
+        init.ai = "qwen";
+        assertEquals(0, init.doCall(), output.output());
+        String relative = ".qwen/settings.json";
+        Path file = project.resolve(relative);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var config = json.readTree(file.toFile());
+        ((com.fasterxml.jackson.databind.node.ArrayNode) config.at("/mcpServers/camel/includeTools")).remove(0);
+        json.writeValue(file.toFile(), config);
+        var regenerate = initCommand(project, output);
+        regenerate.ai = "qwen";
+        regenerate.force = true;
+        assertEquals(0, regenerate.doCall(), output.output());
+        assertTrue(output.output().contains("Kept narrower MCP tool list for 'camel'"), output.output());
+        var before = Files.readString(file);
+        var preview = initCommand(project, output);
+        preview.ai = "qwen";
+        preview.force = true;
+        preview.replace = java.util.List.of(relative);
+        preview.dryRun = true;
+        assertEquals(0, preview.doCall(), output.output());
+        assertTrue(
+                output.output().lines().anyMatch(line -> line.contains("reset tool lists") && line.contains(relative)),
+                output.output());
+        assertEquals(before, Files.readString(file));
+    }
+
     private static InitCommand initCommand(Path project, CapturingPrinter printer) {
         CamelKitMain main = new CamelKitMain() {
             @Override

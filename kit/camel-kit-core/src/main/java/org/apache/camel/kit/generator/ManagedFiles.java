@@ -101,6 +101,8 @@ public final class ManagedFiles {
         MOVE,
         /** Camel-Kit's block is added to, or replaced inside, a file that also holds the user's content. */
         MERGE,
+        /** Merge managed MCP servers and restore the generated tool allowlists. */
+        RESET_TOOLS,
         /** The file belongs to the user and is left untouched. */
         PRESERVE,
         /** A file retired from the catalog still matches the installed content. */
@@ -631,7 +633,7 @@ public final class ManagedFiles {
         return unused;
     }
 
-    boolean requestedMcpTools(String configPath) {
+    public boolean requestedMcpTools(String configPath) {
         if (!replace.contains(configPath))
             return false;
         usedReplacements.add(configPath);

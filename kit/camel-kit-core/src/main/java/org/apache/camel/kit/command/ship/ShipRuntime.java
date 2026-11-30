@@ -1,19 +1,17 @@
 package org.apache.camel.kit.command.ship;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
 
 import org.apache.camel.kit.config.DistributionConfig;
 import org.apache.camel.kit.ship.context.ShipContext;
 import org.apache.camel.kit.ship.controller.ShipCoordinator;
 import org.apache.camel.kit.ship.controller.ShipRun;
+import org.apache.camel.kit.util.ProcessRunner;
 
 /**
  * Resolves the local Pi runtime and builds the coordinator-backed workflow.
@@ -106,31 +104,9 @@ final class ShipRuntime implements ShipCommand.WorkflowLauncher {
         if (configured != null) {
             return configured;
         }
-        return findOnPath(searchPath, name).orElseThrow(() -> new IllegalArgumentException(
+        return ProcessRunner.findOnPath(searchPath, name).orElseThrow(() -> new IllegalArgumentException(
                 label + " is missing or not executable; install " + label
-                                                                                           + " and configure its executable path"));
-    }
-
-    static Optional<Path> findOnPath(String searchPath, String name) {
-        if (searchPath == null || searchPath.isBlank()) {
-            return Optional.empty();
-        }
-        for (String entry : searchPath.split(File.pathSeparator, -1)) {
-            if (entry.isBlank()) {
-                continue;
-            }
-            Path directory = Path.of(entry);
-            // Relative PATH entries would resolve against the current (possibly untrusted)
-            // project directory; never discover a stage executable there.
-            if (!directory.isAbsolute()) {
-                continue;
-            }
-            Path candidate = directory.resolve(name);
-            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
-                return Optional.of(candidate);
-            }
-        }
-        return Optional.empty();
+                                                                                                         + " and configure its executable path"));
     }
 
     // Native dispatch does not broaden the controller's validation and lifecycle platform support.
