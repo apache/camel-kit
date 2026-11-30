@@ -11,6 +11,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Runs short-lived external commands with timeout-bound output capture.
@@ -57,18 +59,32 @@ public final class ProcessRunner {
             drainer.setDaemon(true);
             drainer.start();
 
-            if (!process.waitFor(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
                 return new Result(false, -1, output.toString().trim());
             }
 
             drainer.join(500);
             return new Result(true, process.exitValue(), output.toString().trim());
-        } catch (Exception e) {
-            if (process != null) {
-                process.destroyForcibly();
-            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return new Result(false, -1, "");
+        } catch (Exception e) {
+            return new Result(false, -1, "");
+        } finally {
+            if (process != null && process.isAlive())
+                stopProbe(process);
+        }
+    }
+
+    private static void stopProbe(Process process) {
+        try {
+            // A command shim can leave its child holding the working directory after the shim exits.
+            var children = process.descendants().toList().reversed();
+            children.forEach(ProcessHandle::destroyForcibly);
+            var exits = children.stream().map(ProcessHandle::onExit).toArray(CompletableFuture[]::new);
+            CompletableFuture.allOf(exits).completeOnTimeout(null, 1, TimeUnit.SECONDS).join();
+        } finally {
+            process.destroyForcibly().onExit().completeOnTimeout(null, 1, TimeUnit.SECONDS).join();
         }
     }
 
@@ -81,7 +97,7 @@ public final class ProcessRunner {
         for (String entry : searchPath.split(File.pathSeparator, -1)) {
             try {
                 Path directory = Path.of(entry);
-                // Resolve bare commands only in absolute PATH directories.
+                // A relative PATH entry could select an executable from the project being inspected.
                 if (!directory.isAbsolute())
                     continue;
                 for (String suffix : suffixes) {
