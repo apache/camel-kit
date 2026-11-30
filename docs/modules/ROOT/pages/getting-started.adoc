@@ -19,7 +19,7 @@ the Camel CLI (JBang or Camel Launcher). Both forms provide the same commands (`
 | Standalone Kit installation and MCP servers in JBang mode
 | See the installation commands below
 
-| https://camel.apache.org/manual/camel-jbang-launcher.html[Camel Launcher]
+| xref:manual::camel-jbang-launcher.adoc[Camel Launcher]
 | Alternative CLI for Kit and Main routes with a fixed Camel version
 | Extract the launcher distribution and use its `bin/camel.sh` or `bin\camel.bat`
 
