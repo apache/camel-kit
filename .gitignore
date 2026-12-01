@@ -1,4 +1,5 @@
 .claude
+.bob/
 .backlog/
 .venv
 __pycache__/
