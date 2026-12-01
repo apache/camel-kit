@@ -31,7 +31,7 @@
         <impsort-maven-plugin.version>1.13.0</impsort-maven-plugin.version>
         <formatter-maven-plugin.version>2.29.0</formatter-maven-plugin.version>
         <error-prone.version>2.36.0</error-prone.version>
-        <forbiddenapis.version>3.10</forbiddenapis.version>
+        <forbiddenapis.version>3.11</forbiddenapis.version>
         <format.skip>false</format.skip>
         <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
         <maven.jar.plugin.version>3.5.0</maven.jar.plugin.version>
