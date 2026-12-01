@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The development Camel CLI plugin ships its skill catalog, parser providers and runtime dependencies in one JAR
+  for JBang and Camel Launcher. Packaging rejects duplicate pack resources and verifies Mule parsing from the built JAR (#201).
+
 - `init --camel-cli=jbang|launcher` selects and saves the Camel CLI backend. Launcher workspaces use
   managed Java runners for MCP and verify Main with a fixed-version Camel executable (#110). Standalone init
   can use JBang with no `camel` on PATH. Doctor reports narrowed MCP tool lists as warnings.
