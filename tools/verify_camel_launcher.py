@@ -12,9 +12,9 @@ import tempfile
 import threading
 
 
-def check_server(name, spec, project, env, camel, citrus):
-    if spec["command"] != "java":
-        raise AssertionError(f"{name}: expected the generated Java command")
+def check_server(name, spec, project, env, camel, citrus, executable="java"):
+    if spec["command"] != executable:
+        raise AssertionError(f"{name}: expected {executable}, got {spec['command']}")
     with tempfile.TemporaryFile(mode="w+") as stderr, subprocess.Popen(
         [spec["command"], *spec["args"]], cwd=project, env=env, stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=stderr, text=True,
@@ -76,18 +76,46 @@ def check_server(name, spec, project, env, camel, citrus):
                 proc.kill()
 
 
+def check_migration(host, project, env):
+    skills = project / ".qwen/skills"
+    assert ".qwen/skills/camel-migrate/SKILL.md" in (project / ".qwen/commands/camel-migrate.md").read_text()
+    guide = "camel-brainstorm/guides/migration-mule-graph-analysis.md"
+    assert guide in (skills / "camel-migrate/SKILL.md").read_text()
+    assert "Use the literal `camel kit`" in (skills / "shared/graph-availability.md").read_text()
+    query = ["graph", "find", "--type", "mule:flow", "--graph-file"]
+    invocation = "[*COMMAND_PREFIX_ARGV, " + ", ".join(map(json.dumps, query)) + ", GRAPH_FILE]"
+    assert invocation in (skills / guide).read_text()
+
+    source = project / "orders"
+    fixture = Path(__file__).resolve().parents[1] / "kit/camel-kit-graph/src/test/resources/testdata/mule4"
+    shutil.copytree(fixture, source)
+    graph = source / ".camel-kit/project-graph.json"
+    subprocess.run([host, "kit", "graph", "generate", "--require-parser", "mule-xml", "--project-dir", str(source),
+                    "--output", str(graph)], cwd=project, env=env, check=True, timeout=90)
+    result = subprocess.run([host, "kit", *query, str(graph)], cwd=project, env=env, check=True, timeout=90,
+                            stdout=subprocess.PIPE, text=True)
+    flows = json.loads(result.stdout)["nodes"]
+    assert any(node["id"] == "mule-flow:order-ingestion-flow" and node["type"] == "mule:flow" for node in flows)
+    print("Installed /camel-migrate inventory found the Mule orders flow", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--launcher", required=True, type=Path, help="Aesh-compatible Camel distribution script")
+    hosts = parser.add_mutually_exclusive_group(required=True)
+    hosts.add_argument("--launcher", type=Path, help="Aesh-compatible Camel distribution script")
+    hosts.add_argument("--jbang-host", type=Path, help="Aesh-compatible camel executable backed by JBang")
     parser.add_argument("--plugin", required=True, help="the packaged Kit plugin GAV to install")
     parser.add_argument("--work-dir", required=True, type=Path, help="new directory for the user home and workspace")
     parser.add_argument("--maven-repository", type=Path, help="optional Maven repository containing a local plugin build")
     parser.add_argument("--knowledge-index", type=Path, help="optional prebuilt Lucene index containing Camel docs")
     parser.add_argument("--qwen", type=Path, help="Qwen CLI executable for a native host connection check")
     args = parser.parse_args()
-    if shutil.which("jbang"):
+    if args.launcher and shutil.which("jbang"):
         parser.error("run with a JDK and system utilities on PATH, without a JBang installation")
-    launcher = str(args.launcher.resolve(strict=True))
+    if args.jbang_host and not shutil.which("jbang"):
+        parser.error("--jbang-host requires jbang on PATH")
+    host = str((args.launcher or args.jbang_host).resolve(strict=True))
+    backend = "launcher" if args.launcher else "jbang"
     root = args.work_dir.resolve()
     root.mkdir(parents=True, exist_ok=False)
     home = root / "user home"
@@ -97,16 +125,20 @@ def main():
     env["HOME"] = str(home)
     env["JDK_JAVA_OPTIONS"] = env.get("JDK_JAVA_OPTIONS", "") + f' "-Duser.home={home}"'
     if args.maven_repository:
-        env["JDK_JAVA_OPTIONS"] += f' "-Dmaven.repo.local={args.maven_repository.resolve(strict=True)}"'
+        repository = str(args.maven_repository.resolve(strict=True))
+        env["JDK_JAVA_OPTIONS"] += f' "-Dmaven.repo.local={repository}"'
+        if args.jbang_host:
+            env["JBANG_REPO"] = repository
     if args.knowledge_index:
         env["KNOWLEDGE_INDEX_PATH"] = str(args.knowledge_index.resolve(strict=True))
     project = root / "qwen project"
-    subprocess.run([launcher, "plugin", "add", "kit", "--gav", args.plugin], cwd=root, env=env, check=True)
-    subprocess.run([launcher, "kit", "init", str(project), "--ai", "qwen", "--with-citrus-mcp", "--no-fetch"],
-                   cwd=root, env=env, check=True)
+    subprocess.run([host, "plugin", "add", "kit", "--gav", args.plugin], cwd=root, env=env, check=True, timeout=180)
+    subprocess.run([host, "kit", "init", str(project), "--ai", "qwen", "--with-citrus-mcp", "--no-fetch"],
+                   cwd=root, env=env, check=True, timeout=180)
     props = dict(line.split("=", 1) for line in (project / ".camel-kit/config.properties").read_text().splitlines()
                  if line and not line.startswith("#"))
-    assert props["camel.cli"] == "launcher"
+    assert props["camel.cli"] == backend
+    check_migration(host, project, env)
     servers = json.loads((project / ".qwen/settings.json").read_text())["mcpServers"]
     assert set(servers) == {"camel", "camel-knowledge", "citrus"}
     if args.qwen:
@@ -120,6 +152,10 @@ def main():
             if not re.search(rf"(?m)^.*? {re.escape(name)}: .*? - Connected\s*$", listed):
                 raise AssertionError(f"Qwen did not connect to {name}: {listed}")
             print(f"Qwen connected to {name}", flush=True)
+    if args.jbang_host:
+        check_server("camel", servers["camel"], project, env, props["project.camelVersion"], props["citrus.mcp.version"],
+                     executable="jbang")
+        return
     for offline in ("false", "true"):
         env["CAMEL_KIT_OFFLINE"] = offline
         for name, spec in servers.items():

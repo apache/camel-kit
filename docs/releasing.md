@@ -27,6 +27,22 @@ Repeat the catalog checks for all shipped runtime profiles and the documented Re
 runner and results in `docs/modules/ROOT/pages/mcp.adoc` and update the unreleased entry in `CHANGELOG.md`.
 Generated integration pins are independent.
 
+For Kit, install the candidate and run `python3 tools/verify_installed_plugin.py`. This resolves the published
+POM shape in an independent Maven project and checks the duplicate-pack diagnostic. Repeat the packaged migration
+and MCP checks with the candidate GAV on both Camel hosts when a module version changes:
+
+```bash
+python3 tools/verify_camel_launcher.py --jbang-host /path/to/jbang-backed/camel \
+  --plugin "org.apache.camel:camel-jbang-plugin-kit:$KIT_VERSION" --work-dir "$TMPDIR/kit-jbang" \
+  --maven-repository "$HOME/.m2/repository"
+# In a shell with a full JDK and no jbang on PATH:
+python3 tools/verify_camel_launcher.py --launcher /path/to/Camel/bin/camel.sh \
+  --plugin "org.apache.camel:camel-jbang-plugin-kit:$KIT_VERSION" --work-dir "$TMPDIR/kit-launcher" \
+  --maven-repository "$HOME/.m2/repository" --knowledge-index "$PWD/knowledge/index/src/main/resources/knowledge-index"
+```
+
+Set `KIT_VERSION` to the candidate version and choose two new working directories under a writable `TMPDIR`.
+
 1. Start from reviewed source on a release branch. Change only the selected product
    POM version and its child parent versions (or only the root version for a parent
    release). Set its SCM tag. Keep the other product's version unchanged.

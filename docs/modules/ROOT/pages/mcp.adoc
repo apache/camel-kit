@@ -38,7 +38,9 @@ start that server online. To refresh a development snapshot, remove its entry be
 
 To run the packaged Qwen acceptance test from a source checkout, use a shell with a JDK and no JBang on PATH.
 Run `python3 tools/verify_camel_launcher.py --help` for the Launcher path, plugin coordinate, and optional
-local Maven repository and Knowledge index. The test installs the plugin and queries all three servers twice.
+local Maven repository and Knowledge index. The test installs the plugin, runs the installed migration guide's flow inventory on a Mule fixture, and queries all three servers twice.
+Use `--jbang-host /path/to/camel` with an Aesh-compatible JBang host to verify the same migration and query the
+Camel component catalog through the generated JBang runner.
 
 The distribution configures these runner coordinates.
 

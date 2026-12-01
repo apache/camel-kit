@@ -284,6 +284,14 @@ at that path. With the standard Kit alone, the loader uses `META-INF/camel-kit/d
 To select additional packs while building core itself, add the pack modules as build/runtime dependencies and set
 `-Dcamel.kit.packs=pack-a,pack-b`. This property supplies the complete selection beyond core. See xref:architecture.adoc#skill-packs[how the catalog reaches the assistant].
 
+The Kit release packages the selected catalog and its runtime dependencies in the main
+`camel-jbang-plugin-kit` artifact. To ship a separately composed catalog such as the example above, add its
+Maven module as a dependency of the plugin distribution. Supply one `META-INF/camel-kit/catalog.zip`.
+The plugin build checks the original artifacts for duplicate pack resources and provider classes before combining them.
+The diagnostic identifies the path and both owners. Remove the duplicate dependency or give the resource its own path.
+Maven `verify` loads the final JAR in isolation and parses a Mule fixture. After installing Kit, run
+`python3 tools/verify_installed_plugin.py` from the checkout to repeat the check using a fresh Maven consumer.
+
 [[migration-parser]]
 === Contributing a migration parser
 
