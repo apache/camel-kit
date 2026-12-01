@@ -74,6 +74,10 @@ list `Apache-2.0` plus any reviewed alternative licenses. Maven reads the
 effective POM, including inherited licenses. A version bump passes when the resolved
 version declares the same licenses. Missing declarations or a changed license set
 stop packaging. A new dependency without a license file still needs its own row.
+Remove its row when you remove the dependency. Packaging rejects unused rows.
+It recognizes dependencies declared by inactive Maven OS profiles, so a Linux build
+can retain the records for the Windows and macOS variants. Pinned versions and
+supplementary LICENSE sections are checked for those variants too.
 
 For dependencies with supplementary terms, pin the reviewed artifact version,
 reproduce the terms in `src/main/legal/LICENSE` and name the section in the table.

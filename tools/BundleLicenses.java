@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 
@@ -28,12 +29,17 @@ class BundleLicenses {
     private static final Pattern APACHE_URL = Pattern.compile("https?://(?:www\\.apache\\.org/licenses/LICENSE-2\\.0(?:\\.txt)?"
             + "|repository\\.jboss\\.org/licenses/apache-2\\.0\\.txt)");
 
-    private static Map<String, Set<String>> declaredLicenses(Path report) throws IOException {
-        Map<String, Set<String>> declarations = new HashMap<>();
+    private static void readPomReport(Path report, Map<String, Set<String>> declarations,
+            Map<String, Set<String>> inactiveOsDependencies) throws IOException {
         for (String line : Files.readAllLines(report)) {
             String[] fields = line.split("\\t", -1);
-            if (fields.length != 3) {
+            if (fields.length != 3
+                    || (fields[0].equals("@inactive-os") && (fields[1].isBlank() || fields[2].isBlank()))) {
                 throw new IllegalArgumentException("Invalid Maven license declaration in " + report + ": " + line);
+            }
+            if (fields[0].equals("@inactive-os")) {
+                inactiveOsDependencies.computeIfAbsent(fields[1], ignored -> new HashSet<>()).add(fields[2]);
+                continue;
             }
             String name = fields[1];
             String url = fields[2];
@@ -41,10 +47,24 @@ class BundleLicenses {
                     ? "Apache-2.0" : name + " <" + url + ">";
             declarations.computeIfAbsent(fields[0], ignored -> new HashSet<>()).add(license);
         }
-        return declarations;
     }
 
     private record ReviewedLicense(String version, String section) {
+        String heading() {
+            return section.replace("{version}", version);
+        }
+
+        Set<String> expectedPomLicenses() {
+            return Set.of(section.split(" \\| "));
+        }
+
+        boolean coversInactiveOsDependency(Set<String> versions, String supplement) {
+            if (version.equals("*")) {
+                return !versions.isEmpty() && expectedPomLicenses().contains("Apache-2.0");
+            }
+            return versions.equals(Set.of(version)) && supplement.contains(heading());
+        }
+
         String verify(String id, String[] coordinate, Path jar, String supplement, Path legal,
                 Map<String, Set<String>> declarations) {
             String classifier = coordinate.length == 4 ? "-" + coordinate[3] : "";
@@ -57,7 +77,7 @@ class BundleLicenses {
                 }
                 String resolved = filename.substring(prefix.length(), filename.length() - suffix.length());
                 String gav = coordinate[0] + ":" + coordinate[1] + ":" + resolved;
-                Set<String> expected = Set.of(section.split(" \\| "));
+                Set<String> expected = expectedPomLicenses();
                 Set<String> actual = declarations.getOrDefault(gav, Set.of());
                 if (!expected.contains("Apache-2.0") || !actual.equals(expected)) {
                     throw new IllegalArgumentException("Review " + legal + " for " + gav + ": expected POM licenses "
@@ -66,7 +86,7 @@ class BundleLicenses {
                 return "Apache-2.0";
             }
             String filename = coordinate[1] + "-" + version + classifier + ".jar";
-            String heading = section.replace("{version}", version);
+            String heading = heading();
             if (!jar.getFileName().toString().equals(filename)
                     || !supplement.contains(heading)) {
                 throw new IllegalArgumentException("Review " + legal + " for " + id + " (" + jar.getFileName()
@@ -101,7 +121,10 @@ class BundleLicenses {
         Path legal = module.resolve("src/main/legal");
         String supplement = Files.readString(legal.resolve("LICENSE"));
         Map<String, ReviewedLicense> reviewed = readReviewedLicenses(legal);
-        Map<String, Set<String>> declarations = declaredLicenses(Path.of(args[7]));
+        Map<String, Set<String>> declarations = new HashMap<>();
+        Map<String, Set<String>> inactiveOsDependencies = new HashMap<>();
+        readPomReport(Path.of(args[7]), declarations, inactiveOsDependencies);
+        Set<String> unused = new TreeSet<>(reviewed.keySet());
         Properties artifacts = new Properties();
         try (var in = Files.newInputStream(Path.of(args[6]))) {
             artifacts.load(in);
@@ -127,6 +150,7 @@ class BundleLicenses {
             inventory.append("\n").append(path.getFileName()).append("\n");
             ReviewedLicense record = reviewed.get(id);
             if (record != null) {
+                unused.remove(id);
                 String section = record.verify(id, parts, path, supplement, legal, declarations);
                 inventory.append("  Reviewed license: ").append(section).append("\n");
             }
@@ -169,6 +193,12 @@ class BundleLicenses {
                 throw new IllegalArgumentException(id + " (" + path.getFileName()
                         + ") has no primary license. Review its terms and record them in " + legal);
             }
+        }
+        unused.removeIf(id -> reviewed.get(id).coversInactiveOsDependency(
+                inactiveOsDependencies.getOrDefault(id, Set.of()), supplement));
+        if (!unused.isEmpty()) {
+            throw new IllegalArgumentException("Unused or stale license records in "
+                    + legal.resolve("dependencies.tsv") + ": " + unused);
         }
         StringBuilder attribution = new StringBuilder(projectNotice).append("\n");
         if (Files.exists(extraNotice)) {

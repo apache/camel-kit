@@ -86,6 +86,29 @@ class BundleLicensesTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("has no primary license", result.stderr)
 
+    def test_reports_all_records_without_a_bundled_jar(self):
+        record = "\n".join(("example:fixture\t1.0\tFixture {version}, MIT",
+                            "gone:pinned\t1.0\tMissing section", "gone:plain\t*\tApache-2.0"))
+        declaration = "gone:plain:1.0\tApache-2.0\thttps://www.apache.org/licenses/LICENSE-2.0\n"
+        result = self.assemble({}, record, declarations=declaration)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unused or stale license records", result.stderr)
+        self.assertIn("[gone:pinned, gone:plain]", result.stderr)
+
+    def test_inactive_os_variant_requires_matching_coordinate_version_and_terms(self):
+        record = "example:native:windows\t1.0\tFixture {version}, MIT"
+        profile = "@inactive-os\texample:native:windows\t1.0\n"
+        files = {"LICENSE": "Upstream terms"}
+        result = self.assemble(files, record, declarations=profile)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Reviewed license:", (self.root / "output/LICENSE").read_text())
+        for row, report in ((record, ""), (record, profile.replace("windows", "linux")),
+                            (record, profile.replace("1.0", "2.0")), (record.replace("MIT", "BSD"), profile)):
+            with self.subTest(row=row, report=report):
+                result = self.assemble(files, row, declarations=report)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("[example:native:windows]", result.stderr)
+
     def test_keeps_third_party_notice_from_a_nested_bundle(self):
         project = (ROOT / "NOTICE").read_text().strip()
         result = self.assemble({"LICENSE": "Upstream terms", "NOTICE": project + "\n\nA third-party notice"})
