@@ -17,7 +17,7 @@ import org.asciidoctor.extension.Name;
 public class JsonPathListMacro extends BlockMacroProcessor {
 
     @Override
-    public Object process(StructuralNode parent, String target, Map<String, Object> attributes) {
+    public StructuralNode process(StructuralNode parent, String target, Map<String, Object> attributes) {
         return createBlock(parent, "pass", "", attributes);
     }
 }

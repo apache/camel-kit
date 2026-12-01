@@ -21,6 +21,8 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <bundle.license.path>META-INF/LICENSE</bundle.license.path>
+        <bundle.notice.path>META-INF/NOTICE</bundle.notice.path>
         <jdk.version>21</jdk.version>
         <maven.compiler.source>${jdk.version}</maven.compiler.source>
         <maven.compiler.target>${jdk.version}</maven.compiler.target>
@@ -29,7 +31,7 @@
         <impsort-maven-plugin.version>1.13.0</impsort-maven-plugin.version>
         <formatter-maven-plugin.version>2.29.0</formatter-maven-plugin.version>
         <error-prone.version>2.36.0</error-prone.version>
-        <forbiddenapis.version>3.10</forbiddenapis.version>
+        <forbiddenapis.version>3.11</forbiddenapis.version>
         <format.skip>false</format.skip>
         <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
         <maven.jar.plugin.version>3.5.0</maven.jar.plugin.version>
@@ -102,8 +104,79 @@
         <module>knowledge</module>
     </modules>
     <build>
+        <plugins>
+            <plugin>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.4.0</version>
+                <executions>
+                    <execution>
+                        <id>project-license-and-notice</id>
+                        <phase>process-resources</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/META-INF</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${maven.multiModuleProjectDirectory}</directory>
+                                    <includes><include>LICENSE</include><include>NOTICE</include></includes>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
         <pluginManagement>
             <plugins>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>license-maven-plugin</artifactId>
+                    <version>2.10.0</version>
+                    <executions>
+                        <execution>
+                            <id>resolved-pom-licenses</id>
+                            <phase>process-classes</phase>
+                            <goals><goal>add-third-party</goal></goals>
+                            <configuration>
+                                <excludedScopes>test,provided,system</excludedScopes>
+                                <fileTemplate>${maven.multiModuleProjectDirectory}/tools/pom-licenses.ftl</fileTemplate>
+                                <outputDirectory>${project.build.directory}</outputDirectory>
+                                <thirdPartyFilename>pom-licenses.tsv</thirdPartyFilename>
+                                <addOutputDirectoryAsResourceDir>false</addOutputDirectoryAsResourceDir>
+                                <force>true</force>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <artifactId>maven-antrun-plugin</artifactId>
+                    <version>3.1.0</version>
+                    <executions>
+                        <execution>
+                            <id>assemble-binary-licenses</id>
+                            <configuration>
+                                <target>
+                                    <delete dir="${project.build.outputDirectory}/META-INF/bundled-licenses/${project.artifactId}"/>
+                                    <echoproperties destfile="${project.build.directory}/bundle-artifacts.properties">
+                                        <propertyset><propertyref regex="^[^: ]+:[^: ]+:jar(:[^: ]+)?$"/></propertyset>
+                                    </echoproperties>
+                                    <java sourcefile="${maven.multiModuleProjectDirectory}/tools/BundleLicenses.java" fork="true" failonerror="true">
+                                        <classpath refid="maven.runtime.classpath"/>
+                                        <arg file="${maven.multiModuleProjectDirectory}"/>
+                                        <arg file="${project.basedir}"/>
+                                        <arg file="${project.build.outputDirectory}"/>
+                                        <arg value="${bundle.license.path}"/>
+                                        <arg value="${bundle.notice.path}"/>
+                                        <arg value="${project.artifactId}"/>
+                                        <arg file="${project.build.directory}/bundle-artifacts.properties"/>
+                                        <arg file="${project.build.directory}/pom-licenses.tsv"/>
+                                    </java>
+                                </target>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
@@ -112,7 +185,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-source-plugin</artifactId>
-                    <version>3.3.1</version>
+                    <version>3.4.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

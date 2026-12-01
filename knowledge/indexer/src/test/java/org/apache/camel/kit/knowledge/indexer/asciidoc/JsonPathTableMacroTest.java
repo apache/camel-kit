@@ -270,7 +270,7 @@ class JsonPathTableMacroTest {
         return Options.builder()
                 .safe(SafeMode.UNSAFE)
                 .backend("html5")
-                .headerFooter(false)
+                .standalone(false)
                 .build();
     }
 }
