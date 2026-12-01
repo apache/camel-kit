@@ -23,7 +23,7 @@
         <tomlj.version>1.1.1</tomlj.version>
         <quarkus.version>3.20.2.2</quarkus.version>
         <quarkus-mcp.version>1.6.1</quarkus-mcp.version>
-        <camel.version>${camel.main.version}</camel.version>
+        <camel.version>4.23.0</camel.version>
         <!-- BEGIN distribution property mirrors
              distribution.properties is the packaged runtime source of truth.
              These literals must also exist here because Maven builds its model
