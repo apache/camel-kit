@@ -130,6 +130,26 @@
         <pluginManagement>
             <plugins>
                 <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>license-maven-plugin</artifactId>
+                    <version>2.10.0</version>
+                    <executions>
+                        <execution>
+                            <id>resolved-pom-licenses</id>
+                            <phase>process-classes</phase>
+                            <goals><goal>add-third-party</goal></goals>
+                            <configuration>
+                                <excludedScopes>test,provided,system</excludedScopes>
+                                <fileTemplate>${maven.multiModuleProjectDirectory}/tools/pom-licenses.ftl</fileTemplate>
+                                <outputDirectory>${project.build.directory}</outputDirectory>
+                                <thirdPartyFilename>pom-licenses.tsv</thirdPartyFilename>
+                                <addOutputDirectoryAsResourceDir>false</addOutputDirectoryAsResourceDir>
+                                <force>true</force>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
                     <artifactId>maven-antrun-plugin</artifactId>
                     <version>3.1.0</version>
                     <executions>
@@ -150,6 +170,7 @@
                                         <arg value="${bundle.notice.path}"/>
                                         <arg value="${project.artifactId}"/>
                                         <arg file="${project.build.directory}/bundle-artifacts.properties"/>
+                                        <arg file="${project.build.directory}/pom-licenses.tsv"/>
                                     </java>
                                 </target>
                             </configuration>

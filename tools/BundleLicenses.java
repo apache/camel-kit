@@ -7,10 +7,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 
@@ -22,13 +24,51 @@ class BundleLicenses {
 
     private static final Pattern PRIMARY_LICENSE = Pattern.compile("(?i)(?:META-INF/)?(?:licen[cs]e(?:\\.(?:txt|md))?|copying(?:\\.txt)?)");
 
+    private static final Pattern APACHE_NAME = Pattern.compile("(?i)(?:the )?apache(?: software)?(?: license)?(?:,? version)?[- ]2\\.0");
+    private static final Pattern APACHE_URL = Pattern.compile("https?://(?:www\\.apache\\.org/licenses/LICENSE-2\\.0(?:\\.txt)?"
+            + "|repository\\.jboss\\.org/licenses/apache-2\\.0\\.txt)");
+
+    private static Map<String, Set<String>> declaredLicenses(Path report) throws IOException {
+        Map<String, Set<String>> declarations = new HashMap<>();
+        for (String line : Files.readAllLines(report)) {
+            String[] fields = line.split("\\t", -1);
+            if (fields.length != 3) {
+                throw new IllegalArgumentException("Invalid Maven license declaration in " + report + ": " + line);
+            }
+            String name = fields[1];
+            String url = fields[2];
+            String license = APACHE_NAME.matcher(name).matches() && APACHE_URL.matcher(url).matches()
+                    ? "Apache-2.0" : name + " <" + url + ">";
+            declarations.computeIfAbsent(fields[0], ignored -> new HashSet<>()).add(license);
+        }
+        return declarations;
+    }
+
     private record ReviewedLicense(String version, String section) {
-        String verify(String id, String[] coordinate, Path jar, String supplement, Path legal) {
+        String verify(String id, String[] coordinate, Path jar, String supplement, Path legal,
+                Map<String, Set<String>> declarations) {
             String classifier = coordinate.length == 4 ? "-" + coordinate[3] : "";
+            if (version.equals("*")) {
+                String filename = jar.getFileName().toString();
+                String prefix = coordinate[1] + "-";
+                String suffix = classifier + ".jar";
+                if (!filename.startsWith(prefix) || !filename.endsWith(suffix)) {
+                    throw new IllegalArgumentException("Unexpected filename for " + id + ": " + filename);
+                }
+                String resolved = filename.substring(prefix.length(), filename.length() - suffix.length());
+                String gav = coordinate[0] + ":" + coordinate[1] + ":" + resolved;
+                Set<String> expected = Set.of(section.split(" \\| "));
+                Set<String> actual = declarations.getOrDefault(gav, Set.of());
+                if (!expected.contains("Apache-2.0") || !actual.equals(expected)) {
+                    throw new IllegalArgumentException("Review " + legal + " for " + gav + ": expected POM licenses "
+                            + expected + ", found " + actual);
+                }
+                return "Apache-2.0";
+            }
             String filename = coordinate[1] + "-" + version + classifier + ".jar";
             String heading = section.replace("{version}", version);
             if (!jar.getFileName().toString().equals(filename)
-                    || !(heading.equals("Apache-2.0") || supplement.contains(heading))) {
+                    || !supplement.contains(heading)) {
                 throw new IllegalArgumentException("Review " + legal + " for " + id + " (" + jar.getFileName()
                         + "): expected " + filename + " and license section " + heading);
             }
@@ -61,6 +101,7 @@ class BundleLicenses {
         Path legal = module.resolve("src/main/legal");
         String supplement = Files.readString(legal.resolve("LICENSE"));
         Map<String, ReviewedLicense> reviewed = readReviewedLicenses(legal);
+        Map<String, Set<String>> declarations = declaredLicenses(Path.of(args[7]));
         Properties artifacts = new Properties();
         try (var in = Files.newInputStream(Path.of(args[6]))) {
             artifacts.load(in);
@@ -86,7 +127,7 @@ class BundleLicenses {
             inventory.append("\n").append(path.getFileName()).append("\n");
             ReviewedLicense record = reviewed.get(id);
             if (record != null) {
-                String section = record.verify(id, parts, path, supplement, legal);
+                String section = record.verify(id, parts, path, supplement, legal, declarations);
                 inventory.append("  Reviewed license: ").append(section).append("\n");
             }
             boolean primaryLicense = false;

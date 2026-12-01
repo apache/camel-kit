@@ -26,7 +26,7 @@ class BundleLicensesTest(unittest.TestCase):
         self.legal.mkdir(parents=True)
         (self.legal / "LICENSE").write_text("Fixture 1.0, MIT\n")
 
-    def assemble(self, files, record="", version="1.0", group="example"):
+    def assemble(self, files, record="", version="1.0", group="example", declarations=""):
         jar = self.root / f"fixture-{version}.jar"
         with ZipFile(jar, "w") as archive:
             for name, contents in files.items():
@@ -34,8 +34,10 @@ class BundleLicensesTest(unittest.TestCase):
         (self.legal / "dependencies.tsv").write_text(record)
         properties = self.root / "artifacts.properties"
         properties.write_text(f"{group}\\:fixture\\:jar={jar.as_posix()}\n")
+        report = self.root / "pom-licenses.tsv"
+        report.write_text(declarations)
         return subprocess.run(["java", "-cp", os.pathsep.join(map(str, [self.classes, jar])), "BundleLicenses",
-                               ROOT, self.root, self.root / "output", "LICENSE", "NOTICE", "bundle", properties],
+                               ROOT, self.root, self.root / "output", "LICENSE", "NOTICE", "bundle", properties, report],
                               text=True, capture_output=True)
 
     def test_requires_a_primary_license_or_reviewed_coordinate(self):
@@ -61,6 +63,28 @@ class BundleLicensesTest(unittest.TestCase):
         result = self.assemble({}, record, group="other")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("other:fixture", result.stderr)
+
+    def test_plain_apache_upgrade_checks_the_resolved_pom(self):
+        record = "example:fixture\t*\tApache-2.0"
+        apache = "example:fixture:2.0\tApache License, Version 2.0\thttps://www.apache.org/licenses/LICENSE-2.0.txt\n"
+        other = "example:fixture:2.0\tMIT\thttps://opensource.org/license/mit\n"
+        result = self.assemble({}, record, version="2.0", declarations=apache)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for report in ("", apache.replace(":2.0", ":1.0"), other, apache + other,
+                       apache.replace("www.apache.org", "example.invalid")):
+            with self.subTest(declarations=report):
+                result = self.assemble({}, record, version="2.0", declarations=report)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("expected POM licenses", result.stderr)
+        dual = record + " | MIT <https://opensource.org/license/mit>"
+        result = self.assemble({}, dual, version="2.0", declarations=other + apache)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.assemble({}, dual, version="2.0", declarations=other)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected POM licenses", result.stderr)
+        result = self.assemble({}, version="2.0", declarations=apache)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("has no primary license", result.stderr)
 
     def test_keeps_third_party_notice_from_a_nested_bundle(self):
         project = (ROOT / "NOTICE").read_text().strip()

@@ -28,11 +28,13 @@ runner and results in `docs/modules/ROOT/pages/mcp.adoc` and update the unreleas
 Generated integration pins are independent.
 
 Build the full reactor and run `python3 tools/verify_bundle_licenses.py`. Inspect the candidate
-JARs against the runtime dependencies and versioned records in each bundle's
+JARs against the runtime dependencies and license records in each bundle's
 `src/main/legal/dependencies.tsv`. The plugin and Ship Resolver ship their generated
 license and notice under `META-INF/`. The Knowledge runner ships `LICENSE.txt` and
 `NOTICE.txt` at its root. The contributor guide describes how to update the inputs
-to `tools/BundleLicenses.java` when a dependency or bundled model changes.
+to `tools/BundleLicenses.java` when a dependency or bundled model changes. Plain Apache-2.0
+records check the resolved version's effective POM declarations. Supplemental terms require
+the exact version reviewed.
 
 For a Knowledge release, include the Windows native libraries and their linkage in the
 Camel PMC's review of the release candidate. DJL Tokenizers loads `libwinpthread-1.dll`,

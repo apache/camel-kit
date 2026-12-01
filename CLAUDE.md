@@ -88,7 +88,7 @@ Work is finished only when all of these hold:
 
 1. `./mvnw test -B` passes in every touched module; `./mvnw clean install -B` from
    root when changes span modules or touch skills/templates/`distribution.properties`.
-   When a bundled runtime dependency changes, review the notices and version records in the module's `src/main/legal/`.
+   When a bundled runtime dependency changes, review the POM license declarations and version-pinned supplemental terms in the module's `src/main/legal/`.
    At `prepare-package`, `tools/BundleLicenses.java` assembles these with the licensing files from the runtime JARs.
    After a full build, run `python3 tools/verify_bundle_licenses.py` and, for the plugin, `python3 tools/verify_installed_plugin.py`.
 2. `./mvnw -Psourcecheck validate -B` passes (CI format gate).
