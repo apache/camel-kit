@@ -27,7 +27,7 @@
         <module>mcp</module>
     </modules>
     <properties>
-        <lucene.version>9.12.1</lucene.version>
+        <lucene.version>10.6.0</lucene.version>
         <onnxruntime.version>1.19.0</onnxruntime.version>
         <djl.version>0.36.0</djl.version>
         <junit.version>5.11.4</junit.version>
