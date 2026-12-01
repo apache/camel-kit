@@ -63,18 +63,15 @@
     </dependencies>
 
     <build>
-        <resources>
-            <resource><directory>src/main/resources</directory></resource>
-            <resource>
-                <directory>${maven.multiModuleProjectDirectory}</directory>
-                <includes><include>LICENSE</include></includes>
-                <targetPath>META-INF</targetPath>
-            </resource>
-        </resources>
         <plugins>
             <plugin>
                 <artifactId>maven-antrun-plugin</artifactId>
                 <executions>
+                    <execution>
+                        <id>assemble-binary-licenses</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>run</goal></goals>
+                    </execution>
                     <execution>
                         <id>check-pack-origins</id>
                         <phase>prepare-package</phase>
@@ -121,6 +118,11 @@
                                 <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>
+                                        <!-- The original variants are retained under META-INF/bundled-licenses. -->
+                                        <exclude>META-INF/LICENSE.txt</exclude>
+                                        <exclude>META-INF/NOTICE.txt</exclude>
+                                        <exclude>META-INF/LICENSE.md</exclude>
+                                        <exclude>META-INF/NOTICE.md</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.EC</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
@@ -132,13 +134,6 @@
                             </filters>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
-                                    <resource>META-INF/LICENSE</resource>
-                                </transformer>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
-                                    <resource>META-INF/LICENSE.txt</resource>
-                                </transformer>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <manifestEntries><Multi-Release>true</Multi-Release></manifestEntries>
                                 </transformer>

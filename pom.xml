@@ -21,6 +21,8 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <bundle.license.path>META-INF/LICENSE</bundle.license.path>
+        <bundle.notice.path>META-INF/NOTICE</bundle.notice.path>
         <jdk.version>21</jdk.version>
         <maven.compiler.source>${jdk.version}</maven.compiler.source>
         <maven.compiler.target>${jdk.version}</maven.compiler.target>
@@ -104,6 +106,29 @@
     <build>
         <pluginManagement>
             <plugins>
+                <plugin>
+                    <artifactId>maven-antrun-plugin</artifactId>
+                    <version>3.1.0</version>
+                    <executions>
+                        <execution>
+                            <id>assemble-binary-licenses</id>
+                            <configuration>
+                                <target>
+                                    <delete dir="${project.build.outputDirectory}/META-INF/bundled-licenses/${project.artifactId}"/>
+                                    <java sourcefile="${maven.multiModuleProjectDirectory}/tools/BundleLicenses.java" fork="true" failonerror="true">
+                                        <classpath refid="maven.runtime.classpath"/>
+                                        <arg file="${maven.multiModuleProjectDirectory}"/>
+                                        <arg file="${project.basedir}"/>
+                                        <arg file="${project.build.outputDirectory}"/>
+                                        <arg value="${bundle.license.path}"/>
+                                        <arg value="${bundle.notice.path}"/>
+                                        <arg value="${project.artifactId}"/>
+                                    </java>
+                                </target>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>

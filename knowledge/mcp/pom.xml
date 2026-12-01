@@ -14,6 +14,12 @@
     <name>Camel Kit :: Knowledge :: MCP</name>
     <description>MCP server for camel-kit knowledge layer — domain-specific search tools backed by Lucene</description>
 
+    <!-- Quarkus excludes META-INF/LICENSE and META-INF/NOTICE from uber JARs. -->
+    <properties>
+        <bundle.license.path>LICENSE.txt</bundle.license.path>
+        <bundle.notice.path>NOTICE.txt</bundle.notice.path>
+    </properties>
+
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -89,6 +95,16 @@
 
     <build>
         <plugins>
+            <plugin>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>assemble-binary-licenses</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>run</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>io.quarkus.platform</groupId>
                 <artifactId>quarkus-maven-plugin</artifactId>

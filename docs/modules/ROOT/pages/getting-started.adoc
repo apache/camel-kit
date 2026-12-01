@@ -63,8 +63,9 @@ In a workspace initialized by the plugin, verify the installed Mule parser again
 
 [source,bash]
 ----
-camel kit graph generate --project-dir /path/to/mule-project --require-parser mule-xml
-camel kit graph find --type mule:flow --graph-file /path/to/mule-project/.camel-kit/project-graph.json
+cd /path/to/mule-project
+camel kit graph generate --require-parser mule-xml
+camel kit graph find --type mule:flow --graph-file .camel-kit/project-graph.json
 ----
 
 With Launcher, replace `camel` with its distribution script in both commands. The second command lists the

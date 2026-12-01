@@ -13,7 +13,10 @@ import java.util.stream.Stream;
 
 import org.apache.camel.kit.workflow.SkillCatalog;
 
-/** Shade keeps the first copy. Check single-owner resources while the original artifacts are still separate. */
+/**
+ * Check single-owner resources before Shade keeps the first copy. Save the selected catalog to
+ * target/selected-catalog.zip so VerifyPlugin can compare it with the bytes in the finished JAR.
+ */
 class CheckPackOrigins {
     public static void main(String[] args) throws Exception {
         Set<String> classes = new HashSet<>();

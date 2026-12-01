@@ -78,21 +78,24 @@ def check_server(name, spec, project, env, camel, citrus, executable="java"):
 
 def check_migration(host, project, env):
     skills = project / ".qwen/skills"
-    assert ".qwen/skills/camel-migrate/SKILL.md" in (project / ".qwen/commands/camel-migrate.md").read_text()
+    entry = ".qwen/skills/camel-migrate/SKILL.md"
+    shortcut = project / ".qwen/commands/camel-migrate.md"
+    assert entry in shortcut.read_text(), f"{shortcut} does not load {entry}"
     guide = "camel-brainstorm/guides/migration-mule-graph-analysis.md"
-    assert guide in (skills / "camel-migrate/SKILL.md").read_text()
-    assert "Use the literal `camel kit`" in (skills / "shared/graph-availability.md").read_text()
+    assert guide in (project / entry).read_text(), f"{entry} does not reference {guide}"
+    graph_guide = skills / "shared/graph-availability.md"
+    assert "`camel kit`" in graph_guide.read_text(), f"Missing installed Camel CLI prefix in {graph_guide}"
     query = ["graph", "find", "--type", "mule:flow", "--graph-file"]
     invocation = "[*COMMAND_PREFIX_ARGV, " + ", ".join(map(json.dumps, query)) + ", GRAPH_FILE]"
-    assert invocation in (skills / guide).read_text()
+    assert invocation in (skills / guide).read_text(), f"Missing Mule inventory command in {guide}: {invocation}"
 
     source = project / "orders"
     fixture = Path(__file__).resolve().parents[1] / "kit/camel-kit-graph/src/test/resources/testdata/mule4"
     shutil.copytree(fixture, source)
-    graph = source / ".camel-kit/project-graph.json"
-    subprocess.run([host, "kit", "graph", "generate", "--require-parser", "mule-xml", "--project-dir", str(source),
-                    "--output", str(graph)], cwd=project, env=env, check=True, timeout=90)
-    result = subprocess.run([host, "kit", *query, str(graph)], cwd=project, env=env, check=True, timeout=90,
+    graph = ".camel-kit/project-graph.json"
+    subprocess.run([host, "kit", "graph", "generate", "--require-parser", "mule-xml"],
+                   cwd=source, env=env, check=True, timeout=90)
+    result = subprocess.run([host, "kit", *query, graph], cwd=source, env=env, check=True, timeout=90,
                             stdout=subprocess.PIPE, text=True)
     flows = json.loads(result.stdout)["nodes"]
     assert any(node["id"] == "mule-flow:order-ingestion-flow" and node["type"] == "mule:flow" for node in flows)

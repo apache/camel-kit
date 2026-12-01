@@ -1,10 +1,10 @@
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 import java.util.ServiceLoader;
-import java.util.Set;
 
 import org.apache.camel.kit.workflow.MigrationParsers;
 import org.apache.camel.kit.workflow.SkillCatalog;
@@ -66,7 +66,11 @@ class VerifyPlugin {
             }
         }
         var bindings = catalog.manifest().contributions();
-        boolean standard = Set.copyOf(catalog.manifest().packs()).equals(Set.of("core", "developer-tasks"));
+        boolean standard;
+        try (var selection = plugin.getResourceAsStream("META-INF/camel-kit/selected-packs.txt")) {
+            standard = plugin.getResource(SkillCatalog.DISTRIBUTION) == null
+                    && (selection == null || new String(selection.readAllBytes(), StandardCharsets.UTF_8).isBlank());
+        }
         if (standard || bindings.containsKey("provider/mule-xml")) {
             var graph = MigrationParsers.newGraphBuilder("mule-xml").buildWithDiagnostics(Path.of(args[0]));
             if (!graph.successful() || !graph.graph().hasNode("mule-flow:order-ingestion-flow")) {

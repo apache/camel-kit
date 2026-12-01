@@ -48,6 +48,9 @@ jobs:
       - name: Build and certify Ship payloads
         run: ./mvnw -B -V -Plinux-ship-certification -Dformat.skip=true -Deval.requireVectors=true clean install
 
+      - name: Check licenses in the packaged artifacts
+        run: python3 tools/verify_bundle_licenses.py
+
       - name: Resolve and exercise the installed Kit plugin
         run: python3 tools/verify_installed_plugin.py
 
