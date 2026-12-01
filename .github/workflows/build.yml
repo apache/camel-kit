@@ -48,7 +48,7 @@ jobs:
 
       - name: Upload build artifacts
         if: success() && matrix.java == '21'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: build-artifacts-java${{ matrix.java }}-${{ github.sha }}
           path: |
@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-results-java${{ matrix.java }}-${{ github.sha }}
           path: |
@@ -89,7 +89,7 @@ jobs:
           ./mvnw -B -pl kit/camel-kit-core,kit/camel-jbang-plugin-kit test -Dgroups=cli-compat -DfailIfNoTests=true
       - name: Upload CLI compatibility results
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: cli-results-${{ matrix.os }}-java${{ matrix.java }}-${{ github.sha }}
           path: '**/target/surefire-reports/*.xml'
