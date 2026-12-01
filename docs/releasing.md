@@ -27,6 +27,26 @@ Repeat the catalog checks for all shipped runtime profiles and the documented Re
 runner and results in `docs/modules/ROOT/pages/mcp.adoc` and update the unreleased entry in `CHANGELOG.md`.
 Generated integration pins are independent.
 
+Build the full reactor and run `python3 tools/verify_bundle_licenses.py`. Inspect the candidate
+JARs against the runtime dependencies and versioned records in each bundle's
+`src/main/legal/dependencies.tsv`. The plugin and Ship Resolver ship their generated
+license and notice under `META-INF/`. The Knowledge runner ships `LICENSE.txt` and
+`NOTICE.txt` at its root. The contributor guide describes how to update the inputs
+to `tools/BundleLicenses.java` when a dependency or bundled model changes.
+
+For a Knowledge release, include the Windows native libraries and their linkage in the
+Camel PMC's review of the release candidate. DJL Tokenizers loads `libwinpthread-1.dll`,
+`libgcc_s_seh-1.dll` and `libstdc++-6.dll` alongside `tokenizers.dll`. The C++ runtime
+imports both other DLLs, and the GCC runtime imports winpthreads. The PE import table
+of `tokenizers.dll` lists the Microsoft runtime. DJL explicitly loads the MinGW DLLs.
+The runner reproduces
+the GCC Runtime Library Exception, GPLv3 and MinGW-w64 runtime notices. Record the
+PMC's determination about the combination in the release vote. If the ASF product
+modules and the GCC runtime are not combined, the PMC should seek further guidance
+from ASF Legal Affairs before distribution.
+[ASF GCC Runtime Library Exception policy](https://www.apache.org/legal/resolved.html#gcc-exception)
+and [DJL's Windows loader](https://github.com/deepjavalibrary/djl/blob/v0.36.0/extensions/tokenizers/src/main/java/ai/djl/huggingface/tokenizers/jni/LibUtils.java).
+
 For Kit, install the candidate and run `python3 tools/verify_installed_plugin.py`. This resolves the published
 POM shape in an independent Maven project and checks the duplicate-pack diagnostic. Repeat the packaged migration
 and MCP checks with the candidate GAV on both Camel hosts when a module version changes:

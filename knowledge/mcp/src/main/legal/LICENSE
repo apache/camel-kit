@@ -4,10 +4,20 @@ Vert.x. The shipped Jakarta APIs and Parsson include their respective EPL or
 EDL terms and notices in the JAR directories listed below. Their source JARs
 are available under the same coordinates on https://repo.maven.apache.org/maven2/.
 ONNX Runtime's native dependency notices are in ThirdPartyNotices.txt.
-For the DJL Tokenizers native libraries, see META-INF/licenses/djl-tokenizers.txt
-and the MinGW runtime licenses below.
-The Granite embedding and MS MARCO MiniLM reranker models are Apache-2.0:
+For the DJL 0.36.0 API and Tokenizers native libraries, see META-INF/licenses/djl-tokenizers.txt
+and META-INF/licenses/mingw-w64-runtime.txt in addition to the winpthreads and
+GCC runtime licenses below. JNA 5.8.0 includes libffi under the terms reproduced in
+META-INF/licenses/jna-libffi.txt.
+Sources of the MinGW-w64 runtime and JNA libffi notices:
+https://github.com/mingw-w64/mingw-w64/blob/v5.0.2/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt
+https://github.com/java-native-access/jna/blob/5.8.0/native/libffi/LICENSE
+
+The bundled Granite ONNX conversion and its original model are Apache-2.0:
+https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX
 https://huggingface.co/ibm-granite/granite-embedding-small-english-r2
+The bundled MS MARCO MiniLM ONNX conversion identifies the following Apache-2.0
+base model. The conversion repository supplies no separate license declaration.
+https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2
 https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2
 
 ONNX Runtime 1.19.0, MIT

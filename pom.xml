@@ -104,6 +104,29 @@
         <module>knowledge</module>
     </modules>
     <build>
+        <plugins>
+            <plugin>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.4.0</version>
+                <executions>
+                    <execution>
+                        <id>project-license-and-notice</id>
+                        <phase>process-resources</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/META-INF</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${maven.multiModuleProjectDirectory}</directory>
+                                    <includes><include>LICENSE</include><include>NOTICE</include></includes>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
         <pluginManagement>
             <plugins>
                 <plugin>
@@ -115,6 +138,9 @@
                             <configuration>
                                 <target>
                                     <delete dir="${project.build.outputDirectory}/META-INF/bundled-licenses/${project.artifactId}"/>
+                                    <echoproperties destfile="${project.build.directory}/bundle-artifacts.properties">
+                                        <propertyset><propertyref regex="^[^: ]+:[^: ]+:jar(:[^: ]+)?$"/></propertyset>
+                                    </echoproperties>
                                     <java sourcefile="${maven.multiModuleProjectDirectory}/tools/BundleLicenses.java" fork="true" failonerror="true">
                                         <classpath refid="maven.runtime.classpath"/>
                                         <arg file="${maven.multiModuleProjectDirectory}"/>
@@ -123,6 +149,7 @@
                                         <arg value="${bundle.license.path}"/>
                                         <arg value="${bundle.notice.path}"/>
                                         <arg value="${project.artifactId}"/>
+                                        <arg file="${project.build.directory}/bundle-artifacts.properties"/>
                                     </java>
                                 </target>
                             </configuration>

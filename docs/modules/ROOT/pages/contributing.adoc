@@ -58,6 +58,28 @@ the host's terminal. `camel.cli.version` and `aesh.version` pin the CLI host/par
 `camel.main.version`, which controls generated integration defaults. See xref:getting-started.adoc#cli-host[host compatibility].
 
 [[done]]
+=== Licensing bundled dependencies
+
+The parent POM puts the project `LICENSE` and `NOTICE` in each module JAR.
+For the CLI plugin, Ship Resolver and Knowledge runner, `tools/BundleLicenses.java`
+runs at `prepare-package`. It inventories the resolved runtime JARs, copies their
+original licensing files and collects their notices. The runner ships the resulting `LICENSE.txt` and
+`NOTICE.txt` at its root. The shaded JARs use `META-INF/LICENSE` and `META-INF/NOTICE`.
+
+When adding or upgrading a bundled dependency, check the exact upstream release,
+including native libraries, embedded code and model conversions. If its JAR lacks
+a nonempty primary LICENSE or COPYING file, record the Maven coordinate, version
+and applicable license section in the module's `src/main/legal/dependencies.tsv`.
+Use `Apache-2.0` for dependencies covered by the project license, or reproduce
+the upstream terms in `src/main/legal/LICENSE` and name the section in the table.
+A section can use `\{version}` to match the reviewed release.
+Record dependencies that need supplementary terms even when their JAR ships a license.
+Keep upstream attributions in `src/main/legal/NOTICE` and any referenced files
+in `src/main/resources`. Include the pack's own license in external pack JARs.
+
+Run `./mvnw -B clean install`, then `python3 tools/verify_bundle_licenses.py`
+to check the files in the archives that users receive.
+
 == Definition of done
 
 A change is finished when all of the following hold:

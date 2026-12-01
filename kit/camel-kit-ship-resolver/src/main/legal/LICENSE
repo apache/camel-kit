@@ -1,4 +1,4 @@
-This product bundles SLF4J (MIT), ASM (BSD-3-Clause) and two Eclipse Sisu
+This product bundles the SLF4J API and NOP binding (MIT), ASM (BSD-3-Clause) and two Eclipse Sisu
 annotations (EPL-2.0). Their original notices follow. The Maven, HttpComponents,
 Commons and Plexus licensing files are listed below, including the additional
 licenses for code included by Plexus.
@@ -38,7 +38,10 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
 
-SLF4J 1.7.36 (API, NOP and JCL bridge), MIT
+SLF4J JCL bridge (jcl-over-slf4j), Apache-2.0
+Copyright 2001-2004 The Apache Software Foundation.
+
+SLF4J 1.7.36 (API and NOP binding), MIT
 https://github.com/qos-ch/slf4j
 
 Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)
