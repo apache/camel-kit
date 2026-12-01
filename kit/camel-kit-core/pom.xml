@@ -208,6 +208,9 @@
                                 <fail message="${pack.compiler.error}">
                                     <condition><not><equals arg1="${pack.compiler.exit}" arg2="0"/></not></condition>
                                 </fail>
+                                <!-- Keep explicit selections identifiable when the installed JAR is verified in isolation. -->
+                                <echo file="${project.build.outputDirectory}/META-INF/camel-kit/selected-packs.txt"
+                                      message="${camel.kit.packs}" encoding="UTF-8"/>
                             </target>
                         </configuration>
                     </execution>

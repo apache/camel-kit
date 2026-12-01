@@ -17,7 +17,7 @@ Java packages use `org.apache.camel.kit`; Maven group IDs use `org.apache.camel`
 | `kit/camel-kit-core` | CLI commands, config, init/trait machinery; all skills + templates resources |
 | `kit/camel-kit-graph` | Project graph analysis with built-in parsers and migration parsers selected by the distribution catalog |
 | `kit/camel-kit-ship-resolver` | Classloader-isolated Maven Resolver for Ship evidence |
-| `kit/camel-jbang-plugin-kit` | Camel JBang plugin |
+| `kit/camel-jbang-plugin-kit` | Published fat JAR. It redistributes the runtime dependencies of core and graph. The host provides Camel JBang, Aesh and JLine. |
 
 | `knowledge/` | Knowledge schema, embedding, indexer, index data and standalone MCP server |
 
@@ -88,6 +88,9 @@ Work is finished only when all of these hold:
 
 1. `./mvnw test -B` passes in every touched module; `./mvnw clean install -B` from
    root when changes span modules or touch skills/templates/`distribution.properties`.
+   When a bundled runtime dependency changes, review the POM license declarations and version-pinned supplemental terms in the module's `src/main/legal/`.
+   At `prepare-package`, `tools/BundleLicenses.java` assembles these with the licensing files from the runtime JARs.
+   After a full build, run `python3 tools/verify_bundle_licenses.py` and, for the plugin, `python3 tools/verify_installed_plugin.py`.
 2. `./mvnw -Psourcecheck validate -B` passes (CI format gate).
 3. Skill/template/trait change: `ShippedAssetStructureTest` passes.
 4. New user-invocable skill: verify generated entry points for all eight agents and the command reference.
