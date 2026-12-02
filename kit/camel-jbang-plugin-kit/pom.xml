@@ -33,7 +33,7 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- The host owns JLine; do not override it with the standalone TamboUI backend's JLine 3. -->
+        <!-- The Camel host provides its own JLine version. -->
         <dependency>
             <groupId>org.jline</groupId>
             <artifactId>jline</artifactId>

@@ -5,7 +5,7 @@ Knowledge layer for [Camel Kit](../README.md) -- semantic search over Apache Cam
 Release **0.0.2** bundles the Camel **4.22.1** catalog for endpoint validation.
 Development continues at **0.0.3-SNAPSHOT**. Unless explicitly marked `0.0.2`, this
 README describes the current monorepo sources. Their downloadable knowledge index
-uses independent `knowledge-index-v1-*` releases; the published `0.0.2` server keeps
+prefers independent `knowledge-index-v2-*` releases and can read v1 indexes; the published `0.0.2` server keeps
 its original download URL and does not support the new release-discovery or pinning options.
 
 ## Modules
@@ -125,32 +125,37 @@ The index is **data, not code** — it is published as a GitHub Release asset, n
 Reindexing is performed on a branch; the generated index is committed with a signed commit and reviewed through a PR.
 After that PR is merged, the `Index Release` workflow (manually dispatched from `main` with the reviewed commit SHA, independently of server releases)
 builds the reviewed index without regenerating it, runs the retrieval-quality gate (`RetrievalQualityTest`, with working
-vectors required), verifies that the build did not modify the index, and publishes the reviewed `knowledge-index.zip` +
-`index.json` to a release tagged `knowledge-index-v1-YYYY.MM.DD-HHMMSS`.
+vectors and a Lucene 10 index required), verifies that the build did not modify the index, and publishes the reviewed `knowledge-index.zip` +
+`index.json` to a release tagged `knowledge-index-v2-YYYY.MM.DD-HHMMSS`. Existing v1 releases remain available to Lucene 9 clients.
 
 On the first knowledge query, the MCP server resolves the index in this order:
 
 1. **`knowledge.index.path`** — a local index directory, used in place (dev, tests, air-gapped)
 2. **Release discovery** — query `https://api.github.com/repos/apache/camel-kit/releases`
-   and select the newest published `knowledge-index-v1-YYYY.MM.DD-HHMMSS` release.
+   and select the newest published `knowledge-index-v2-YYYY.MM.DD-HHMMSS` release, or the newest v1 release when only v1 is available.
    Product releases, drafts, prereleases and other format channels are ignored.
-   `knowledge.index.version=YYYY.MM.DD-HHMMSS` selects an exact index tag instead.
+   `knowledge.index.version=YYYY.MM.DD-HHMMSS` selects that exact timestamp, trying its v2 tag first and its v1 tag if the v2 tag is absent.
    An explicit `knowledge.index.url` bypasses discovery and supports legacy or mirrored manifests.
-   The manifest must match the selected tag, v1 format, embedding model and 384 dimensions.
+   The manifest must match the selected tag’s timestamp, format, embedding model and dimensions.
    The archive is SHA-256 verified, unzipped and activated atomically in
-   `~/.camel-kit/knowledge-index/`. A failed update retains the previous working index;
-   a pinned client may fall back only to that exact cached version. The index is opened
+   `~/.camel-kit/knowledge-index-v2/`. The upgraded server can also read a previously cached v1 index
+   from `~/.camel-kit/knowledge-index/` if the update fails. When a version is pinned,
+   only that exact cached version qualifies. The index is opened
    directly from the cache, without per-startup extraction.
 3. **Classpath** — legacy fallback for uber-jars bundling the index, only when no
    exact index version is pinned
 
-Discovery runs on the first knowledge query in each server process. It follows at most
+With `CAMEL_KIT_OFFLINE=true` or `-Dcamel.kit.offline=true`, the server resolves a local
+path or matching cached index without contacting the release service. Kit delegates
+offline cache selection to runners that support it.
+
+Online discovery runs on the first knowledge query in each server process. It follows at most
 10 release-list pages (100 releases per page); configure an explicit manifest URL if
 that bound is exceeded. Each page has the same five-second response deadline as a manifest.
-The v1 manifest contract is `formatVersion: 1`, model
-`granite-embedding-small-english-r2-q8`, and `embeddingDimensions: 384`. Legacy manifests
-may omit format and dimension fields, but must identify that model. New publishers
-include all fields. A breaking format or model change requires a new channel.
+Lucene 10 indexes use manifest `formatVersion: 2`. Lucene 9 indexes use `formatVersion: 1`.
+Both use `granite-embedding-small-english-r2-q8` and `embeddingDimensions: 384`. Legacy v1
+manifests may omit format and dimension fields if they identify that model. New manifests
+must include all three fields.
 
 The first monorepo index release must be published before default discovery is usable.
 Until then, set `knowledge.index.path` to the committed local index, or use the old
@@ -302,7 +307,8 @@ response `match: "fuzzy"`; exact hits use `match: "exact"`, and no results use `
 | `knowledge.index.url` | Explicit manifest URL (https:// or file://); overrides discovery | unset |
 | `knowledge.index.version` | Exact downloaded index version (tag suffix); no fallback to another version; local path takes precedence | unset, newest compatible |
 | `knowledge.index.releases-url` | GitHub-compatible releases API endpoint | `https://api.github.com/repos/apache/camel-kit/releases` |
-| `knowledge.index.cache-dir` | Local cache for downloaded index versions | `~/.camel-kit/knowledge-index` |
+| `knowledge.index.cache-dir` | Older servers’ cache, used as a read-only fallback by Lucene 10 servers | `~/.camel-kit/knowledge-index` |
+| `knowledge.index.v2-cache-dir` | Writable cache for the Lucene 10 server. Use a separate directory outside the older cache | `knowledge.index.cache-dir` with `-v2` appended |
 
 ### Cache locations (gitignored)
 

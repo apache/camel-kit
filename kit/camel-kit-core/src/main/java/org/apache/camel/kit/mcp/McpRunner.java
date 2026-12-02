@@ -47,14 +47,18 @@ public final class McpRunner {
             Path jar = resolve(cache(), args[1], args[2]);
             var command = new ArrayList<String>();
             command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-            for (String property : List.of("camel.catalog.repos", "quarkus.log.level", "quarkus.http.port")) {
-                String value = System.getProperty(property);
-                if (value != null) {
-                    command.add("-D" + property + "=" + value);
-                }
-            }
+            forwardProperties(command, "camel.catalog.repos", "quarkus.log.level", "quarkus.http.port");
             if (offline() && args[2].split(":")[1].equals("camel-kit-knowledge-mcp")) {
-                command.add("-Dknowledge.index.path=" + offlineKnowledgeIndex());
+                try (JarFile runner = new JarFile(jar.toFile())) {
+                    if (Boolean.parseBoolean(
+                            runner.getManifest().getMainAttributes().getValue("Camel-Kit-Offline-Index"))) {
+                        command.add("-Dcamel.kit.offline=true");
+                        forwardProperties(command, "user.home", "knowledge.index.path", "knowledge.index.version",
+                                "knowledge.index.cache-dir", "knowledge.index.v2-cache-dir");
+                    } else {
+                        command.add("-Dknowledge.index.path=" + offlineKnowledgeIndex());
+                    }
+                }
             }
             command.add("-jar");
             command.add(jar.toString());
@@ -73,6 +77,15 @@ public final class McpRunner {
         } catch (Exception e) {
             System.err.println("Camel Kit MCP: " + e.getMessage());
             System.exit(1);
+        }
+    }
+
+    private static void forwardProperties(List<String> command, String... properties) {
+        for (String property : properties) {
+            String value = System.getProperty(property);
+            if (value != null) {
+                command.add("-D" + property + "=" + value);
+            }
         }
     }
 

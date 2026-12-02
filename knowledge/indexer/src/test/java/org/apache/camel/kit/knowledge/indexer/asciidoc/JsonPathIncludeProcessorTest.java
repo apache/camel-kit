@@ -58,7 +58,7 @@ class JsonPathIncludeProcessorTest {
         Asciidoctor ad = Asciidoctor.Factory.create();
         ad.javaExtensionRegistry().includeProcessor(new JsonPathIncludeProcessor(examplesDir));
         return ad.convert(adoc, Options.builder()
-                .headerFooter(false)
+                .standalone(false)
                 .safe(org.asciidoctor.SafeMode.UNSAFE)
                 .build());
     }

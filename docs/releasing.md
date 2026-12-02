@@ -8,7 +8,7 @@ Run all commands below from the repository root with `./mvnw`.
 | Shared parent | `pom.xml` | `camel-kit-parent-X.Y.Z` | Parent POM only (`-N`) |
 | Kit | `kit/pom.xml` | `camel-kit-X.Y.Z` | Kit and its five modules |
 | Knowledge | `knowledge/pom.xml` | `camel-kit-knowledge-X.Y.Z` | Knowledge code; excludes index data |
-| Index | `knowledge/index/src/main/resources/` | `knowledge-index-v1-YYYY.MM.DD-HHMMSS` | Validated ZIP and manifest |
+| Index | `knowledge/index/src/main/resources/` | `knowledge-index-v2-YYYY.MM.DD-HHMMSS` | Validated ZIP and manifest |
 
 Versions and release schedules are independent. A product release must reference an
 already published, released `org.apache.camel:camel-kit-parent` version. A parent
@@ -47,7 +47,7 @@ PMC's determination about the combination in the release vote. If the ASF produc
 modules and the GCC runtime are not combined, the PMC should seek further guidance
 from ASF Legal Affairs before distribution.
 [ASF GCC Runtime Library Exception policy](https://www.apache.org/legal/resolved.html#gcc-exception)
-and [DJL's Windows loader](https://github.com/deepjavalibrary/djl/blob/v0.36.0/extensions/tokenizers/src/main/java/ai/djl/huggingface/tokenizers/jni/LibUtils.java).
+and [DJL's Windows loader](https://github.com/deepjavalibrary/djl/blob/v0.40.0/extensions/tokenizers/src/main/java/ai/djl/huggingface/tokenizers/jni/LibUtils.java).
 
 For Kit, install the candidate and run `python3 tools/verify_installed_plugin.py`. This resolves the published
 POM shape in an independent Maven project and checks the duplicate-pack diagnostic. Repeat the packaged migration
@@ -60,10 +60,12 @@ python3 tools/verify_camel_launcher.py --jbang-host /path/to/jbang-backed/camel 
 # In a shell with a full JDK and no jbang on PATH:
 python3 tools/verify_camel_launcher.py --launcher /path/to/Camel/bin/camel.sh \
   --plugin "org.apache.camel:camel-jbang-plugin-kit:$KIT_VERSION" --work-dir "$TMPDIR/kit-launcher" \
-  --maven-repository "$HOME/.m2/repository" --knowledge-index "$PWD/knowledge/index/src/main/resources/knowledge-index"
+  --maven-repository "$HOME/.m2/repository"
 ```
 
 Set `KIT_VERSION` to the candidate version and choose two new working directories under a writable `TMPDIR`.
+The launcher primes the selected Knowledge runner online. To use local data, pass `--knowledge-index` with
+a v1 directory for the released 0.0.2 runner. Lucene 10 runners accept v1 and v2.
 
 1. Start from reviewed source on a release branch. Change only the selected product
    POM version and its child parent versions (or only the root version for a parent
@@ -115,16 +117,18 @@ Index production is maintainer-triggered and independent of server releases.
    This updates the committed index and manifest skeleton; a normal build never
    regenerates the corpus.
 2. Inspect the generated changes, run
-   `./mvnw -B -pl knowledge/mcp -am -Deval.requireVectors=true test`, and submit the
+   `./mvnw -B -pl knowledge/mcp -am -Deval.requireVectors=true -Deval.requireIndexMajor=10 test`, and submit the
    signed index update for review.
 3. After merge, dispatch **Index Release** from `main` with the reviewed full SHA.
    It packages the unchanged, tested index with a SHA-256 manifest under a unique
-   `knowledge-index-v1-...` tag. It does not mark data as the repository's latest
+   `knowledge-index-v2-...` tag. It does not mark data as the repository's latest
    product release and does not overwrite previous assets.
 
-The v1 contract is Lucene 9, `granite-embedding-small-english-r2-q8`, 384 dimensions,
-and manifest `formatVersion: 1`. A breaking format/model change needs a new
-compatibility channel and a compatible server release. See the
+The first v2 release requires a reviewed rebuild with the Lucene 10 indexer. The release
+gate checks the on-disk Lucene major as well as manifest `formatVersion: 2`. Release
+the compatible Knowledge server before publishing the first v2 index. Keep v1 tags
+and assets available for Lucene 9 clients. Both channels use
+`granite-embedding-small-english-r2-q8` with 384 dimensions. See the
 [Knowledge README](../knowledge/README.md#index-distribution) for discovery, pinning,
 cache fallback and legacy manifest overrides.
 

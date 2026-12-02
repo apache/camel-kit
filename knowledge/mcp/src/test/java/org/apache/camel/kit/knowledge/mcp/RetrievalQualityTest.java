@@ -1,5 +1,6 @@
 package org.apache.camel.kit.knowledge.mcp;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,13 +14,16 @@ import org.apache.camel.kit.knowledge.schema.KnowledgeFields;
 
 import io.quarkus.test.junit.QuarkusTest;
 import org.apache.lucene.document.Document;
+import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.IndexReader;
+import org.apache.lucene.index.SegmentInfos;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.TermQuery;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -67,6 +71,15 @@ class RetrievalQualityTest {
                 new WeightConfig(0.4f, 0.6f, "BM25 40/Vec 60"),
                 new WeightConfig(0.2f, 0.8f, "BM25 20/Vec 80"),
                 new WeightConfig(0.0f, 1.0f, "Vec 100"));
+    }
+
+    /** Publishing to the v2 channel requires a reviewed Lucene 10 index on disk. */
+    @Test
+    @EnabledIfSystemProperty(named = "eval.requireIndexMajor", matches = "[0-9]+")
+    void releaseIndexHasExpectedMajor() throws IOException {
+        var reader = (DirectoryReader) searchService.getSearcher().getIndexReader();
+        var segments = SegmentInfos.readLatestCommit(reader.directory());
+        assertEquals(Integer.getInteger("eval.requireIndexMajor").intValue(), segments.getIndexCreatedVersionMajor());
     }
 
     /**
@@ -195,8 +208,9 @@ class RetrievalQualityTest {
         TreeSet<String> versions = new TreeSet<>();
         TreeSet<String> components = new TreeSet<>();
 
+        var storedFields = reader.storedFields();
         for (int i = 0; i < reader.maxDoc(); i++) {
-            Document doc = reader.document(i);
+            Document doc = storedFields.document(i);
             String docType = String.valueOf(doc.get("doc_type"));
             docTypeCounts.merge(docType, 1, Integer::sum);
             List<String> samples = samplesByType.computeIfAbsent(docType, k -> new ArrayList<>());

@@ -140,8 +140,9 @@ class ModelComparisonTest {
         List<DocChunk> relevant = new ArrayList<>();
         List<DocChunk> others = new ArrayList<>();
 
+        var storedFields = reader.storedFields();
         for (int i = 0; i < reader.maxDoc(); i++) {
-            Document doc = reader.document(i);
+            Document doc = storedFields.document(i);
             String id = doc.get(KnowledgeFields.ID);
             String content = doc.get(KnowledgeFields.CONTENT);
             if (id == null || content == null) {

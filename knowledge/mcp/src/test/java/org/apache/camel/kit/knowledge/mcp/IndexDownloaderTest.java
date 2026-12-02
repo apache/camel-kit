@@ -68,6 +68,10 @@ class IndexDownloaderTest {
 
             @Override
             public String cacheDir() {
+                return v2CacheDir() + "-legacy";
+            }
+
+            public String v2CacheDir() {
                 return cacheDir.toString();
             }
         };
@@ -241,6 +245,10 @@ class IndexDownloaderTest {
 
             @Override
             public String cacheDir() {
+                return v2CacheDir() + "-legacy";
+            }
+
+            public String v2CacheDir() {
                 return cacheDir.toString();
             }
         };

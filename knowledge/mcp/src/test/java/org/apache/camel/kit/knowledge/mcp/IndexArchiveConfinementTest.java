@@ -123,6 +123,10 @@ class IndexArchiveConfinementTest {
 
             @Override
             public String cacheDir() {
+                return v2CacheDir() + "-legacy";
+            }
+
+            public String v2CacheDir() {
                 return tempDir.resolve("cache").toString();
             }
         });

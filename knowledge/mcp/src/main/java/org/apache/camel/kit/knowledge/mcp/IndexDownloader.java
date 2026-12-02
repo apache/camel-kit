@@ -44,6 +44,7 @@ import org.apache.camel.kit.knowledge.embedding.OnnxEmbeddingProvider;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,8 +71,10 @@ public class IndexDownloader {
     private static final Duration MANIFEST_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration ASSET_TIMEOUT = Duration.ofMinutes(5);
     private static final Duration LOCK_TIMEOUT = Duration.ofSeconds(5);
-    static final int FORMAT_VERSION = 1;
-    static final String RELEASE_PREFIX = "knowledge-index-v" + FORMAT_VERSION + "-";
+    private static final Pattern RELEASE_TAG
+            = Pattern.compile("knowledge-index-v([12])-([0-9]{4}\\.[0-9]{2}\\.[0-9]{2}-[0-9]{6})");
+    // @ cannot occur in a manifest version: the same timestamp may exist in both channels.
+    private static final String V2_CACHE_PREFIX = "v2@";
     /** Request headers re-sent on a validated redirect hop; the downloader sets no others. */
     private static final List<String> FORWARDED_REQUEST_HEADERS = List.of("Accept", "If-None-Match");
     private static final int MAX_RELEASE_PAGES = 10;
@@ -82,6 +85,9 @@ public class IndexDownloader {
     private static final Pattern STAGING_NAME = Pattern.compile(
             "(?:\\.index|current|etag)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.part"
                                                                 + "|index-[0-9]+\\.zip\\.part");
+
+    @ConfigProperty(name = "camel.kit.offline", defaultValue = "false")
+    boolean offline;
 
     private final IndexResolverConfig config;
     private final Duration lockTimeout;
@@ -99,7 +105,10 @@ public class IndexDownloader {
     public record ResolvedIndex(Path dir, boolean temporary) {
     }
 
-    record Manifest(String version, String sha256, String asset, String embeddingModel, String etag) {
+    record Manifest(String version, String sha256, String asset, int format, String etag) {
+        String cacheKey() {
+            return format == 2 ? V2_CACHE_PREFIX + version : version;
+        }
     }
 
     @Inject
@@ -129,11 +138,23 @@ public class IndexDownloader {
         }
 
         // 2. Manifest + local cache
-        Path cacheDir = Path.of(config.cacheDir()).toAbsolutePath().normalize();
-        Files.createDirectories(cacheDir);
+        Path cacheDir = Path.of(config.v2CacheDir()).toAbsolutePath().normalize();
+        Path legacyDir = Path.of(config.cacheDir()).toAbsolutePath().normalize();
+        if (cacheDir.startsWith(legacyDir) || legacyDir.startsWith(cacheDir)) {
+            throw new IOException("The Lucene 10 and legacy index caches must be separate directories");
+        }
+        if (offline) {
+            Path cached = cachedDirectory(cacheDir, legacyDir);
+            if (cached == null) {
+                throw new IOException(
+                        "Offline Knowledge index missing. Run a query online or set KNOWLEDGE_INDEX_PATH.");
+            }
+            return new ResolvedIndex(cached, false);
+        }
         boolean locked = false;
         long deadline = System.nanoTime() + lockTimeout.toNanos();
         try {
+            Files.createDirectories(cacheDir);
             locked = CACHE_LOCK.tryLock();
             if (!locked && cachedDirectory(cacheDir) == null) {
                 locked = CACHE_LOCK.tryLock(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
@@ -153,7 +174,7 @@ public class IndexDownloader {
             throw new IOException("Index cache update interrupted", e);
         } catch (IOException e) {
             // Re-read after lock/update failure; another process may have activated a version.
-            Path cachedDir = cachedDirectory(cacheDir);
+            Path cachedDir = cachedDirectory(cacheDir, legacyDir);
             if (cachedDir != null) {
                 LOG.warn("Index update failed ({}); using cached version {}", e.toString(),
                         cachedDir.getFileName());
@@ -205,9 +226,12 @@ public class IndexDownloader {
             ManifestLocation location = discoverManifest();
             manifestUri = location.uri();
             manifest = fetchManifest(manifestUri, cacheDir, haveCached ? cachedVersion : null);
-            if (location.version() != null
-                    && !location.version().equals(manifest == null ? cachedVersion : manifest.version())) {
+            String key = manifest == null ? cachedVersion : manifest.cacheKey();
+            if (location.version() != null && !location.version().equals(logicalVersion(key))) {
                 throw new IOException("Index manifest version does not match its release tag");
+            }
+            if (location.format() != 0 && location.format() != (key.startsWith(V2_CACHE_PREFIX) ? 2 : 1)) {
+                throw new IOException("Index manifest format does not match its release tag");
             }
             if (manifest == null) {
                 // 304 Not Modified — the cached version is current
@@ -229,28 +253,38 @@ public class IndexDownloader {
                     e);
         }
 
-        if (manifest.version().equals(cachedVersion) && haveCached) {
+        String key = manifest.cacheKey();
+        if (key.equals(cachedVersion) && haveCached) {
             saveValidator(cacheDir, manifestUri, manifest);
             LOG.info("Knowledge index up to date (version {})", cachedVersion);
             return new ResolvedIndex(cachedDir, false);
         }
 
-        Path versionDir = versionDirectory(cacheDir, manifest.version());
+        Path versionDir = versionDirectory(cacheDir, key);
         if (!Files.isDirectory(versionDir)) {
             downloadAndUnpack(manifestUri, manifest, cacheDir, versionDir);
         }
 
-        writeAtomically(marker, manifest.version());
+        writeAtomically(marker, key);
         saveValidator(cacheDir, manifestUri, manifest);
         // Pruning follows activation and the best-effort validator-save attempt.
-        prune(cacheDir, manifest.version(), cachedVersion);
+        prune(cacheDir, key, cachedVersion);
         LOG.info("Knowledge index version {} ready at {}", manifest.version(), versionDir);
         return new ResolvedIndex(versionDir, false);
+    }
+
+    private Path cachedDirectory(Path cacheDir, Path legacyDir) {
+        Path active = cachedDirectory(cacheDir);
+        return active == null ? cachedDirectory(legacyDir) : active;
     }
 
     private Path cachedDirectory(Path cacheDir) {
         try {
             if (config.version().isPresent()) {
+                Path currentFormat = versionDirectory(cacheDir, V2_CACHE_PREFIX + config.version().get());
+                if (Files.isDirectory(currentFormat, LinkOption.NOFOLLOW_LINKS)) {
+                    return currentFormat;
+                }
                 Path pinned = versionDirectory(cacheDir, config.version().get());
                 return Files.isDirectory(pinned, LinkOption.NOFOLLOW_LINKS) ? pinned : null;
             }
@@ -267,49 +301,51 @@ public class IndexDownloader {
         return null;
     }
 
-    private record ManifestLocation(URI uri, String version) {
+    private record ManifestLocation(URI uri, String version, int format) {
     }
 
     private ManifestLocation discoverManifest() throws IOException, InterruptedException {
         if (config.url().isPresent()) {
             URI manifestUri = URI.create(config.url().get());
             requireFetchableUri(manifestUri);
-            return new ManifestLocation(manifestUri, config.version().orElse(null));
+            return new ManifestLocation(manifestUri, config.version().orElse(null), 0);
         }
         URI endpoint = URI.create(config.releasesUrl());
         requireFetchableUri(endpoint);
         if (config.version().isPresent()) {
-            URI pinned = URI.create(endpoint.toString().replaceAll("/+$", "")
-                                    + "/tags/" + RELEASE_PREFIX + config.version().get());
-            return new ManifestLocation(
-                    releaseManifest(fetchReleasePage(pinned).document(), config.version().get())
-                            .orElseThrow(() -> new IOException(
-                                    "Pinned index release is unavailable: " + config.version().get())),
-                    config.version().get());
+            String version = config.version().get();
+            for (int format : List.of(2, 1)) {
+                String tag = "knowledge-index-v" + format + "-" + version;
+                URI pinned = URI.create(endpoint.toString().replaceAll("/+$", "") + "/tags/" + tag);
+                ReleasePage page = fetchReleasePage(pinned, true);
+                if (page != null) {
+                    URI asset = releaseManifest(page.document(), tag)
+                            .orElseThrow(() -> new IOException("Pinned index release is unavailable: " + tag));
+                    return new ManifestLocation(asset, version, format);
+                }
+            }
+            throw new IOException("Pinned index release is unavailable: " + version);
         }
 
         URI page = URI.create(endpoint + (endpoint.getQuery() == null ? "?" : "&") + "per_page=100");
-        String newest = null;
-        URI selected = null;
+        ManifestLocation selected = null;
         for (int count = 0; page != null && count < MAX_RELEASE_PAGES; count++) {
-            ReleasePage result = fetchReleasePage(page);
+            ReleasePage result = fetchReleasePage(page, false);
             if (!result.document().isArray()) {
                 throw new IOException("Expected a GitHub release list");
             }
             for (JsonNode release : result.document()) {
                 String tag = release.path("tag_name").asText();
-                if (!tag.startsWith(RELEASE_PREFIX)) {
+                var match = RELEASE_TAG.matcher(tag);
+                if (!match.matches()) {
                     continue;
                 }
-                String version = tag.substring(RELEASE_PREFIX.length());
-                // UTC timestamp tags sort chronologically and cannot collide with product releases.
-                if (!version.matches("[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}-[0-9]{6}")) {
-                    continue;
-                }
-                Optional<URI> candidate = releaseManifest(release, version);
-                if (candidate.isPresent() && (newest == null || version.compareTo(newest) > 0)) {
-                    newest = version;
-                    selected = candidate.get();
+                int format = Integer.parseInt(match.group(1));
+                String version = match.group(2);
+                Optional<URI> asset = releaseManifest(release, tag);
+                if (asset.isPresent() && (selected == null || format > selected.format()
+                        || format == selected.format() && version.compareTo(selected.version()) > 0)) {
+                    selected = new ManifestLocation(asset.get(), version, format);
                 }
             }
             page = result.next();
@@ -325,12 +361,12 @@ public class IndexDownloader {
         if (selected == null) {
             throw new IOException("No published compatible index release found at " + endpoint);
         }
-        return new ManifestLocation(selected, newest);
+        return selected;
     }
 
-    private Optional<URI> releaseManifest(JsonNode release, String version) throws IOException {
+    private Optional<URI> releaseManifest(JsonNode release, String tag) throws IOException {
         if (release.path("draft").asBoolean() || release.path("prerelease").asBoolean()
-                || !(RELEASE_PREFIX + version).equals(release.path("tag_name").asText())) {
+                || !tag.equals(release.path("tag_name").asText())) {
             return Optional.empty();
         }
         for (JsonNode asset : release.path("assets")) {
@@ -350,11 +386,14 @@ public class IndexDownloader {
     private record ReleasePage(JsonNode document, URI next) {
     }
 
-    private ReleasePage fetchReleasePage(URI uri) throws IOException, InterruptedException {
+    private ReleasePage fetchReleasePage(URI uri, boolean allowNotFound) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(uri).timeout(manifestTimeout)
                 .header("Accept", "application/vnd.github+json").GET().build();
         HttpResponse<InputStream> response = send(request);
         try (InputStream in = response.body()) {
+            if (allowNotFound && response.statusCode() == 404) {
+                return null;
+            }
             if (response.statusCode() != 200) {
                 throw new IOException("Index discovery returned HTTP " + response.statusCode());
             }
@@ -408,8 +447,12 @@ public class IndexDownloader {
         return h.equals("localhost") || h.equals("::1") || h.equals("[::1]") || h.matches("127(\\.\\d{1,3}){3}");
     }
 
+    private static String logicalVersion(String key) {
+        return key.startsWith(V2_CACHE_PREFIX) ? key.substring(V2_CACHE_PREFIX.length()) : key;
+    }
+
     private static Path versionDirectory(Path cacheDir, String version) throws IOException {
-        validateVersion(version);
+        validateVersion(logicalVersion(version));
         Path dir = cacheDir.resolve(version);
         if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Index version path is not a real directory: " + dir);
@@ -456,17 +499,18 @@ public class IndexDownloader {
         // Legacy manifests omitted format/dimensions; the fixed model ID identifies their v1 contract.
         JsonNode format = root.get("formatVersion");
         JsonNode dimensions = root.get("embeddingDimensions");
-        if (format != null
-                && (!format.isIntegralNumber() || !format.canConvertToInt() || format.intValue() != FORMAT_VERSION)
-                || dimensions != null && (!dimensions.isIntegralNumber() || !dimensions.canConvertToInt()
-                        || dimensions.intValue() != OnnxEmbeddingProvider.DIMENSIONS)
+        int channel = format == null ? 1 : format.asInt(-1);
+        boolean validFormat = format == null || format.isIntegralNumber() && format.canConvertToInt()
+                && (channel == 1 || channel == 2);
+        boolean validDimensions = dimensions == null
+                ? channel == 1
+                : dimensions.isIntegralNumber() && dimensions.canConvertToInt()
+                        && dimensions.intValue() == OnnxEmbeddingProvider.DIMENSIONS;
+        if (!validFormat || !validDimensions
                 || !OnnxEmbeddingProvider.MODEL_ID.equals(root.path("embeddingModel").asText())) {
             throw new IOException("Index format or embedding model is incompatible with this server");
         }
-        return new Manifest(
-                version, sha256,
-                root.path("asset").asText("knowledge-index.zip"),
-                root.path("embeddingModel").asText(null), etag);
+        return new Manifest(version, sha256, root.path("asset").asText("knowledge-index.zip"), channel, etag);
     }
 
     private String readValidator(Path cacheDir, URI uri, String cachedVersion) {
@@ -494,7 +538,7 @@ public class IndexDownloader {
             } else {
                 String validator = mapper.createObjectNode()
                         .put("url", uri.toString())
-                        .put("version", manifest.version())
+                        .put("version", manifest.cacheKey())
                         .put("etag", manifest.etag()).toString();
                 writeAtomically(cacheDir.resolve("etag"), validator);
             }

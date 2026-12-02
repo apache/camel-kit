@@ -132,15 +132,17 @@ public class LuceneSearchService {
                 if (values == null) {
                     continue;
                 }
-                while (n < samples && values.nextDoc() != DocIdSetIterator.NO_MORE_DOCS) {
-                    Document doc = leaf.reader().document(values.docID());
+                var docs = values.iterator();
+                var storedFields = leaf.reader().storedFields();
+                while (n < samples && docs.nextDoc() != DocIdSetIterator.NO_MORE_DOCS) {
+                    Document doc = storedFields.document(docs.docID());
                     String content = doc.get(KnowledgeFields.CONTENT);
                     if (content == null) {
                         continue;
                     }
                     String title = doc.get(KnowledgeFields.SECTION_TITLE);
                     float[] fresh = embeddingProvider.embed((title != null ? title : "") + " " + content);
-                    float[] stored = values.vectorValue();
+                    float[] stored = values.vectorValue(docs.index());
                     if (stored.length != fresh.length) {
                         // A dimension mismatch is a hard index/runtime incompatibility — never
                         // let a truncated dot product sneak past the threshold
@@ -179,7 +181,7 @@ public class LuceneSearchService {
             TopDocs td = searcher.search(
                     new TermQuery(new Term(KnowledgeFields.ID, KnowledgeFields.INDEX_META_ID)), 1);
             if (td.scoreDocs.length > 0) {
-                return searcher.doc(td.scoreDocs[0].doc).get(KnowledgeFields.EMBEDDING_MODEL);
+                return searcher.storedFields().document(td.scoreDocs[0].doc).get(KnowledgeFields.EMBEDDING_MODEL);
             }
         } catch (IOException e) {
             LOG.warn("Failed to read index embedding-model metadata: {}", e.getMessage());
@@ -237,8 +239,9 @@ public class LuceneSearchService {
      */
     public Set<String> getDomains() throws IOException {
         Set<String> domains = new HashSet<>();
+        var storedFields = reader.storedFields();
         for (int i = 0; i < reader.maxDoc(); i++) {
-            Document doc = reader.document(i);
+            Document doc = storedFields.document(i);
             String domain = doc.get(KnowledgeFields.DOMAIN);
             if (domain != null) {
                 domains.add(domain);
@@ -251,8 +254,9 @@ public class LuceneSearchService {
      * Get domain metadata JSON for a given domain.
      */
     public String getDomainMeta(String domainId) throws IOException {
+        var storedFields = reader.storedFields();
         for (int i = 0; i < reader.maxDoc(); i++) {
-            Document doc = reader.document(i);
+            Document doc = storedFields.document(i);
             if (domainId.equals(doc.get(KnowledgeFields.DOMAIN))) {
                 String meta = doc.get(KnowledgeFields.DOMAIN_META);
                 if (meta != null)
@@ -462,9 +466,10 @@ public class LuceneSearchService {
         combined.sort((a, b) -> Float.compare(b.getValue(), a.getValue()));
 
         List<SearchResult> results = new ArrayList<>();
+        var storedFields = searcher.storedFields();
         for (int i = 0; i < Math.min(combined.size(), maxResults); i++) {
             Map.Entry<Integer, Float> entry = combined.get(i);
-            Document doc = searcher.doc(entry.getKey());
+            Document doc = storedFields.document(entry.getKey());
             String[] rtVals = doc.getValues(KnowledgeFields.RUNTIME);
             List<String> runtimes = rtVals != null && rtVals.length > 0 ? List.of(rtVals) : List.of();
             results.add(new SearchResult(
@@ -587,8 +592,9 @@ public class LuceneSearchService {
         TopDocs topDocs = searcher.search(query, maxResults);
         List<ErrataSearchResult> results = new ArrayList<>();
 
+        var storedFields = searcher.storedFields();
         for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-            Document doc = searcher.doc(scoreDoc.doc);
+            Document doc = storedFields.document(scoreDoc.doc);
             String[] cveIds = doc.getValues(KnowledgeFields.CVE_IDS);
             String[] fixedIn = doc.getValues(KnowledgeFields.FIXED_IN_VERSIONS);
 
@@ -611,8 +617,9 @@ public class LuceneSearchService {
         TopDocs topDocs = searcher.search(query, maxResults);
         List<SearchResult> results = new ArrayList<>();
 
+        var storedFields = searcher.storedFields();
         for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-            Document doc = searcher.doc(scoreDoc.doc);
+            Document doc = storedFields.document(scoreDoc.doc);
             String[] rtVals = doc.getValues(KnowledgeFields.RUNTIME);
             List<String> runtimes = rtVals != null && rtVals.length > 0 ? List.of(rtVals) : List.of();
             results.add(new SearchResult(

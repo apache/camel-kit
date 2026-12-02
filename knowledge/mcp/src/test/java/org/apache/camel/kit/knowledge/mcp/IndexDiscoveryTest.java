@@ -47,7 +47,9 @@ class IndexDiscoveryTest {
                 exchange.getResponseHeaders().add("Link", "<" + next + ">; rel=\"next\"");
             }
             byte[] bytes = mapper.writeValueAsBytes(body);
-            exchange.sendResponseHeaders(status, bytes.length);
+            boolean missingTag = status == 200 && requestedPath.contains("/tags/")
+                    && (pinned == null || !requestedPath.endsWith("/" + pinned.path("tag_name").asText()));
+            exchange.sendResponseHeaders(missingTag ? 404 : status, bytes.length);
             try (var out = exchange.getResponseBody()) {
                 out.write(bytes);
             }
@@ -83,13 +85,21 @@ class IndexDiscoveryTest {
             }
 
             public String cacheDir() {
+                return v2CacheDir() + "-legacy";
+            }
+
+            public String v2CacheDir() {
                 return tmp.resolve("cache").toString();
             }
         }, Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1));
     }
 
     private ObjectNode release(String version) throws Exception {
-        Path dir = Files.createDirectories(tmp.resolve(version));
+        return release(1, version);
+    }
+
+    private ObjectNode release(int format, String version) throws Exception {
+        Path dir = Files.createDirectories(tmp.resolve(format == 1 ? version : "v2-" + version));
         Path zip = dir.resolve("knowledge-index.zip");
         try (var out = new ZipOutputStream(Files.newOutputStream(zip))) {
             out.putNextEntry(new ZipEntry("knowledge-index/segments_1"));
@@ -98,10 +108,10 @@ class IndexDiscoveryTest {
         }
         String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(zip)));
         Files.writeString(dir.resolve("index.json"), mapper.createObjectNode().put("version", version)
-                .put("sha256", sha).put("asset", "knowledge-index.zip").put("formatVersion", 1)
+                .put("sha256", sha).put("asset", "knowledge-index.zip").put("formatVersion", format)
                 .put("embeddingDimensions", 384).put("embeddingModel", "granite-embedding-small-english-r2-q8")
                 .toString());
-        ObjectNode result = mapper.createObjectNode().put("tag_name", "knowledge-index-v1-" + version)
+        ObjectNode result = mapper.createObjectNode().put("tag_name", "knowledge-index-v" + format + "-" + version)
                 .put("draft", false).put("prerelease", false);
         result.putArray("assets").addObject().put("name", "index.json")
                 .put("browser_download_url", dir.resolve("index.json").toUri().toString());
@@ -112,7 +122,7 @@ class IndexDiscoveryTest {
     void ignoresProductReleasesAndOtherFormatsAndFindsNewestAcrossPages() throws Exception {
         releases.add(release("2026.10.01-120000"));
         releases.add(release("2026.10.27-120000").put("tag_name", "camel-kit-1.0.0"));
-        releases.add(release("2026.10.28-120000").put("tag_name", "knowledge-index-v2-2026.10.28-120000"));
+        releases.add(release("2026.10.28-120000").put("tag_name", "knowledge-index-v3-2026.10.28-120000"));
         releases.add(release("2026.10.29-120000").put("draft", true));
         releases.add(release("2026.10.30-120000").put("prerelease", true));
         secondPage = mapper.createArrayNode().add(release("2026.10.26-120000"));
@@ -165,6 +175,66 @@ class IndexDiscoveryTest {
         Files.writeString(manifest, document.toString());
         assertEquals(original, downloader().resolve().dir());
         assertFalse(Files.exists(tmp.resolve("cache/2026.10.26-120000")));
+    }
+
+    @Test
+    void v2IsPreferredAndCannotReuseV1BytesForTheSameTimestamp() throws Exception {
+        String version = "2026.10.01-120000";
+        releases.add(release(version));
+        Path first = downloader().resolve().dir();
+        Files.writeString(first.resolve("only-v1"), "");
+        releases.add(release("2026.11.01-000000"));
+        releases.add(release(2, version));
+        Path second = downloader().resolve().dir();
+        assertNotEquals(first, second);
+        assertFalse(Files.exists(second.resolve("only-v1")));
+        assertEquals(version, Files.readString(second.resolve("segments_1")));
+        pin = version;
+        pinned = (ObjectNode) releases.get(2);
+        assertEquals(second, downloader().resolve().dir());
+        assertEquals("/releases/tags/knowledge-index-v2-" + version, requestedPath);
+    }
+
+    @Test
+    void v2TagRequiresExplicitMatchingFormatAndDimensions() throws Exception {
+        String version = "2026.10.01-120000";
+        releases.add(release(version).put("tag_name", "knowledge-index-v2-" + version));
+        assertThrows(IOException.class, () -> downloader().resolve());
+        Path file = tmp.resolve(version).resolve("index.json");
+        var doc = (ObjectNode) mapper.readTree(file.toFile());
+        doc.remove("formatVersion");
+        Files.writeString(file, doc.toString());
+        assertThrows(IOException.class, () -> downloader().resolve());
+        doc.put("formatVersion", 2).remove("embeddingDimensions");
+        Files.writeString(file, doc.toString());
+        assertThrows(IOException.class, () -> downloader().resolve());
+        assertFalse(Files.exists(tmp.resolve("cache/current")));
+    }
+
+    @Test
+    void offlineUpgradeCanReadTheLegacyCacheWithoutUpdatingItsMarker() throws Exception {
+        String version = "2026.10.01-120000";
+        Path legacy = Files.createDirectories(tmp.resolve("cache-legacy").resolve(version));
+        Files.writeString(legacy.getParent().resolve("current"), version);
+        status = 503;
+        assertEquals(legacy, downloader().resolve().dir());
+        pin = "2026.10.02-120000";
+        assertThrows(IOException.class, () -> downloader().resolve());
+        assertEquals(version, Files.readString(legacy.getParent().resolve("current")));
+    }
+
+    @Test
+    void offlineModeResolvesOnlyCachedDataWithoutDiscovery() throws Exception {
+        String version = "2026.10.01-120000";
+        releases.add(release(2, version));
+        Path installed = downloader().resolve().dir();
+        IndexDownloader offline = downloader();
+        offline.offline = true;
+        requestedPath = null;
+        assertEquals(installed, offline.resolve().dir());
+        pin = "2026.10.02-120000";
+        assertThrows(IOException.class, offline::resolve);
+        assertNull(requestedPath);
     }
 
     @Test

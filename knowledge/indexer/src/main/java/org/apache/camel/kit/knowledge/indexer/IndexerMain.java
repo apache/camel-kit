@@ -116,7 +116,7 @@ public class IndexerMain {
         }
 
         String json = String.format(Locale.ROOT,
-                "{%n  \"formatVersion\": 1,%n  \"embeddingDimensions\": 384,%n"
+                "{%n  \"formatVersion\": 2,%n  \"embeddingDimensions\": 384,%n"
                                                  + "  \"embeddingModel\": \"%s\",%n  \"docCount\": %d,%n  \"camelVersions\": [%s],%n"
                                                  + "  \"builtAt\": \"%s\"%n}%n",
                 embeddingModel, docCount, versionArray, Instant.now());

@@ -463,9 +463,9 @@ Adopting a new runner is explicit and does not require matching Kit and Knowledg
 Synchronize Kit launchers from its POM with
 `./mvnw -B -f kit/pom.xml -N antrun:run@sync-jbang-launcher-versions`.
 
-Index data is published independently under `knowledge-index-v1-YYYY.MM.DD-HHMMSS` tags.
+Index data is published independently under `knowledge-index-v2-YYYY.MM.DD-HHMMSS` tags.
 Maintainers rebuild it on a branch with
 `./mvnw -B -pl knowledge/index -am -Prebuild-index install`, review the generated data, and
 manually dispatch `Index Release` from `main` with the reviewed SHA. The workflow requires
-working vector retrieval and packages the reviewed index without regenerating it.
+a Lucene 10 index with working vector retrieval and packages the reviewed index without regenerating it.
 See xref:knowledge.adoc[] for compatible discovery, explicit version pins and cache fallback.

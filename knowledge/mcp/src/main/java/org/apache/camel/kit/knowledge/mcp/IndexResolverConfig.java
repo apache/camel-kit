@@ -27,7 +27,11 @@ public interface IndexResolverConfig {
     /** Exact index version. When absent, discover the newest published version in the compatible format channel. */
     Optional<String> version();
 
-    /** Local cache directory holding downloaded index versions. */
+    /** Legacy reader cache. New servers may use an existing index here when offline. */
     @WithDefault("${user.home}/.camel-kit/knowledge-index")
     String cacheDir();
+
+    /** Separate writable cache so older servers can never activate a Lucene 10 index. */
+    @WithDefault("${knowledge.index.cache-dir}-v2")
+    String v2CacheDir();
 }

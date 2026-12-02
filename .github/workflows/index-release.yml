@@ -53,7 +53,7 @@ jobs:
       - name: Retrieval quality gate
         run: >
           ./mvnw test -pl knowledge/mcp -am -B -Dformat.skip=true
-          -Deval.requireVectors=true
+          -Deval.requireVectors=true -Deval.requireIndexMajor=10
 
       - name: Verify reviewed index is unchanged
         run: |
@@ -63,9 +63,9 @@ jobs:
       - name: Package index and manifest
         id: package
         run: |
-          jq -e '.formatVersion == 1 and .embeddingDimensions == 384 and .embeddingModel == "granite-embedding-small-english-r2-q8"' knowledge/index/src/main/resources/index.json
+          jq -e '.formatVersion == 2 and .embeddingDimensions == 384 and .embeddingModel == "granite-embedding-small-english-r2-q8"' knowledge/index/src/main/resources/index.json
           VERSION=$(date -u +%Y.%m.%d-%H%M%S)
-          TAG="knowledge-index-v1-$VERSION"
+          TAG="knowledge-index-v2-$VERSION"
           (cd knowledge/index/src/main/resources && zip -9 -q -r "$GITHUB_WORKSPACE/knowledge-index.zip" knowledge-index)
           SHA256=$(sha256sum knowledge-index.zip | cut -d' ' -f1)
           SIZE=$(stat -c%s knowledge-index.zip)
