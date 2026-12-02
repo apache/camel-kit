@@ -42,7 +42,7 @@ public class JsonPathTableMacro extends BlockMacroProcessor {
     }
 
     @Override
-    public Object process(StructuralNode parent, String target, Map<String, Object> attributes) {
+    public StructuralNode process(StructuralNode parent, String target, Map<String, Object> attributes) {
         try {
             // target is like: example$json/kafka.json
             String jsonRelPath = target;

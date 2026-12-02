@@ -59,7 +59,7 @@ public class AsciidocConverter {
         this.options = Options.builder()
                 .safe(SafeMode.UNSAFE)
                 .backend("html5")
-                .headerFooter(false)  // No <html>/<body> wrapper — just content
+                .standalone(false)  // No <html>/<body> wrapper — just content
                 .build();
 
         this.mdAsciidoctor = Asciidoctor.Factory.create();
@@ -67,7 +67,7 @@ public class AsciidocConverter {
         this.mdOptions = Options.builder()
                 .safe(SafeMode.UNSAFE)
                 .backend("markdown")
-                .headerFooter(false)
+                .standalone(false)
                 .build();
     }
 

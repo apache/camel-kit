@@ -23,7 +23,7 @@ class AsciidocConverterTest {
 
         String html = converter.toHtml(adoc);
 
-        // With headerFooter(false), the document title is not included in body content
+        // With standalone(false), the document title is not included in body content
         // Only section headings and content are rendered
         assertTrue(html.contains("Section One"), "Should contain section heading");
         assertTrue(html.contains("Some content here"), "Should contain body text");

@@ -5,7 +5,7 @@ Jackson and Plexus include additional notices in their listed resources.
 JavaParser is used under its Apache-2.0 option. Licensing for the embedded Ship
 Resolver and its relocated dependencies is in its listed META-INF/LICENSE.
 
-TamboUI 0.1.0 (annotations, core, image, jline3-backend, tui and widgets), MIT
+TamboUI 0.7.0 (annotations, core, image, jline3-backend, tui and widgets), MIT
 https://github.com/tamboui/tamboui
 
 MIT License
