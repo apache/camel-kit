@@ -68,11 +68,11 @@ class IndexDownloaderTest {
 
             @Override
             public String cacheDir() {
-                return v2CacheDir() + "-legacy";
+                return cacheDir + "-legacy";
             }
 
-            public String v2CacheDir() {
-                return cacheDir.toString();
+            public Optional<String> v2CacheDir() {
+                return Optional.of(cacheDir.toString());
             }
         };
     }
@@ -245,11 +245,11 @@ class IndexDownloaderTest {
 
             @Override
             public String cacheDir() {
-                return v2CacheDir() + "-legacy";
+                return cacheDir + "-legacy";
             }
 
-            public String v2CacheDir() {
-                return cacheDir.toString();
+            public Optional<String> v2CacheDir() {
+                return Optional.of(cacheDir.toString());
             }
         };
     }

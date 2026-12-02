@@ -67,6 +67,10 @@ class IndexDiscoveryTest {
     }
 
     private IndexDownloader downloader() {
+        return downloader(Optional.of(tmp.resolve("cache").toString()));
+    }
+
+    private IndexDownloader downloader(Optional<String> writableCache) {
         return new IndexDownloader(new IndexResolverConfig() {
             public Optional<String> path() {
                 return Optional.empty();
@@ -85,11 +89,11 @@ class IndexDiscoveryTest {
             }
 
             public String cacheDir() {
-                return v2CacheDir() + "-legacy";
+                return tmp.resolve("cache-legacy") + "/";
             }
 
-            public String v2CacheDir() {
-                return tmp.resolve("cache").toString();
+            public Optional<String> v2CacheDir() {
+                return writableCache;
             }
         }, Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1));
     }
@@ -209,6 +213,14 @@ class IndexDiscoveryTest {
         Files.writeString(file, doc.toString());
         assertThrows(IOException.class, () -> downloader().resolve());
         assertFalse(Files.exists(tmp.resolve("cache/current")));
+    }
+
+    @Test
+    void defaultWritableCacheIsASiblingEvenWithATrailingSeparator() throws Exception {
+        releases.add(release(2, "2026.10.01-120000"));
+        Path installed = downloader(Optional.empty()).resolve().dir();
+        assertEquals(tmp.resolve("cache-legacy-v2"), installed.getParent());
+        assertFalse(Files.exists(tmp.resolve("cache-legacy")));
     }
 
     @Test

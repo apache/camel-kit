@@ -32,6 +32,5 @@ public interface IndexResolverConfig {
     String cacheDir();
 
     /** Separate writable cache so older servers can never activate a Lucene 10 index. */
-    @WithDefault("${knowledge.index.cache-dir}-v2")
-    String v2CacheDir();
+    Optional<String> v2CacheDir();
 }

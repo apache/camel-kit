@@ -138,8 +138,10 @@ public class IndexDownloader {
         }
 
         // 2. Manifest + local cache
-        Path cacheDir = Path.of(config.v2CacheDir()).toAbsolutePath().normalize();
-        Path legacyDir = Path.of(config.cacheDir()).toAbsolutePath().normalize();
+        Path configuredLegacy = Path.of(config.cacheDir()).toAbsolutePath().normalize();
+        Path legacyDir = configuredLegacy.toFile().getCanonicalFile().toPath();
+        Path configuredV2 = config.v2CacheDir().map(Path::of).orElseGet(() -> Path.of(configuredLegacy + "-v2"));
+        Path cacheDir = configuredV2.toFile().getCanonicalFile().toPath();
         if (cacheDir.startsWith(legacyDir) || legacyDir.startsWith(cacheDir)) {
             throw new IOException("The Lucene 10 and legacy index caches must be separate directories");
         }
