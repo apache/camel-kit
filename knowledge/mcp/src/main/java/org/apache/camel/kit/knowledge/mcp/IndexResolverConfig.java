@@ -27,7 +27,7 @@ public interface IndexResolverConfig {
     /** Exact index version. When absent, discover the newest published version in the compatible format channel. */
     Optional<String> version();
 
-    /** Legacy reader cache. New servers may use an existing index here when offline. */
+    /** Read-only fallback for upgraded servers when offline or when an online update fails. */
     @WithDefault("${user.home}/.camel-kit/knowledge-index")
     String cacheDir();
 

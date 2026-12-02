@@ -72,26 +72,32 @@ class IndexDiscoveryTest {
 
     private IndexDownloader downloader(Optional<String> writableCache) {
         return new IndexDownloader(new IndexResolverConfig() {
+            @Override
             public Optional<String> path() {
                 return Optional.empty();
             }
 
+            @Override
             public Optional<String> url() {
                 return Optional.empty();
             }
 
+            @Override
             public Optional<String> version() {
                 return Optional.ofNullable(pin);
             }
 
+            @Override
             public String releasesUrl() {
                 return endpoint();
             }
 
+            @Override
             public String cacheDir() {
                 return tmp.resolve("cache-legacy") + "/";
             }
 
+            @Override
             public Optional<String> v2CacheDir() {
                 return writableCache;
             }
@@ -247,6 +253,23 @@ class IndexDiscoveryTest {
         pin = "2026.10.02-120000";
         assertThrows(IOException.class, offline::resolve);
         assertNull(requestedPath);
+    }
+
+    @Test
+    void offlineCacheMissReachesTheCallerWithRecoveryInstructions() {
+        var service = new LuceneSearchService();
+        service.indexDownloader = downloader();
+        service.indexDownloader.offline = true;
+        try {
+            RuntimeException failure = assertThrows(RuntimeException.class, service::init);
+            assertInstanceOf(IOException.class, failure.getCause());
+            assertEquals("Offline Knowledge index missing. Run a query online or set KNOWLEDGE_INDEX_PATH.",
+                    failure.getMessage());
+            assertEquals(failure.getMessage(), failure.getCause().getMessage());
+            assertNull(requestedPath);
+        } finally {
+            service.close();
+        }
     }
 
     @Test

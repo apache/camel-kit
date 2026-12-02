@@ -70,6 +70,8 @@ public class LuceneSearchService {
             resolvedIndex = resolveIndex();
             reader = DirectoryReader.open(FSDirectory.open(resolvedIndex.dir()));
             searcher = new IndexSearcher(reader);
+        } catch (IndexDownloader.OfflineIndexMissingException e) {
+            throw new IllegalStateException(e.getMessage(), e);
         } catch (Exception e) {
             throw new RuntimeException("Failed to open knowledge index", e);
         }
@@ -645,7 +647,7 @@ public class LuceneSearchService {
         try {
             return indexDownloader.resolve();
         } catch (IOException e) {
-            if (indexDownloader.isVersionPinned()) {
+            if (indexDownloader.isOffline() || indexDownloader.isVersionPinned()) {
                 throw e;
             }
             LOG.warn("Index resolution failed ({}), falling back to classpath extraction", e.getMessage());

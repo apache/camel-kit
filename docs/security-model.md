@@ -260,10 +260,10 @@ Knowledge README, code and executable checks recorded in [V6 evidence](security-
   `~/.camel-kit/knowledge-index-v2` with the legacy cache as a read-only fallback. In offline mode the upgraded runner consults only local indexes *(documented — `knowledge/README.md`, "Index Distribution")*. Remote manifest,
   discovery and asset URLs — and every redirect target, checked before the hop is issued — must be `https`, or `http`
   to a loopback host only *(documented — `IndexDownloader.requireFetchableUri`; apache/camel-kit#143)*. When
-  resolution fails and no `knowledge.index.version` is pinned, `LuceneSearchService` falls back to a
+  online resolution fails and no `knowledge.index.version` is pinned, `LuceneSearchService` falls back to a
   classpath-bundled index, extracted into a fresh `knowledge-index*` directory under the JVM temporary directory
-  with the JDK's default temporary-directory permissions and removed on orderly shutdown; a pinned client receives
-  the error instead. The monorepo runner bundles no index, so the fallback serves legacy uber-jars that do
+  with the JDK's default temporary-directory permissions and removed on orderly shutdown. Offline and pinned
+  clients report the resolution failure directly. The monorepo runner bundles no index, so the fallback serves legacy uber-jars that do
   *(documented — `knowledge/README.md`, "Index Distribution" step 3; `LuceneSearchService.resolveIndex`; the
   permission and fallback checks are covered by `LuceneFallbackBoundaryTest`; bundling is checked against the packaged runner)*.
 - *Bundled embedding model and reranker* (`knowledge/embedding`): model/tokenizer resources are
@@ -742,8 +742,8 @@ violation warrants coordinated disclosure and a CVE; **hardening** means it is f
     Distribution"; `IndexDownloader`)*. Remote manifest, discovery and asset URLs — and every redirect target, checked
     before the hop is issued — must be `https`, or `http` to a loopback host only; the manifest carries the archive's
     hash, so cleartext would let a network adversary rewrite both *(documented — `IndexDownloader.requireFetchableUri`;
-    apache/camel-kit#143)*. An unpinned client whose resolution fails falls back to a classpath-bundled index in a
-    temporary directory; a pinned client does not *(documented — `LuceneSearchService`)*. *Violation:* an archive
+    apache/camel-kit#143)*. An unpinned online client whose resolution fails falls back to a classpath-bundled index in a
+    temporary directory; offline and pinned clients use only the selected local or cached index on failure *(documented — `LuceneSearchService`)*. *Violation:* an archive
     accepted on SHA-256 mismatch; an entry written outside the staging or version directory; a version name outside
     the safe-name rules accepted; a pinned client using another version or the classpath fallback; a manifest from a
     different release tag accepted; a remote fetch or redirect issued over non-loopback `http`; activation of a

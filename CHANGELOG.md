@@ -50,8 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Knowledge Git history and independent product releases.
 - Migrate Java packages to `org.apache.camel.kit` and Knowledge Maven coordinates to
   `org.apache.camel`. Java consumers must update imports and dependencies.
-- Publish Lucene 10 Knowledge indexes under `knowledge-index-v2-*`. The server also reads v1 indexes
-  and honors existing pins. Separate caches allow Lucene 9 clients to keep using v1 data.
+- Publish Lucene 10 Knowledge indexes under `knowledge-index-v2-*`. The server prefers v2 releases,
+  discovers v1 releases when only v1 is available, and honors exact version pins. It rejects
+  incompatible updates and retains the working cache. Older clients keep using their separate v1 cache.
 - Add target-specific Maven staging and maintainer-triggered index publication. Kit keeps its
   released Knowledge runner pin; group and version overrides allow explicit adoption.
 

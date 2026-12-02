@@ -101,6 +101,12 @@ public class IndexDownloader {
             .connectTimeout(CONNECT_TIMEOUT)
             .build();
 
+    static final class OfflineIndexMissingException extends IOException {
+        OfflineIndexMissingException() {
+            super("Offline Knowledge index missing. Run a query online or set KNOWLEDGE_INDEX_PATH.");
+        }
+    }
+
     /** A resolved index directory; temporary directories are deleted at shutdown. */
     public record ResolvedIndex(Path dir, boolean temporary) {
     }
@@ -148,8 +154,7 @@ public class IndexDownloader {
         if (offline) {
             Path cached = cachedDirectory(cacheDir, legacyDir);
             if (cached == null) {
-                throw new IOException(
-                        "Offline Knowledge index missing. Run a query online or set KNOWLEDGE_INDEX_PATH.");
+                throw new OfflineIndexMissingException();
             }
             return new ResolvedIndex(cached, false);
         }
@@ -188,6 +193,10 @@ public class IndexDownloader {
                 CACHE_LOCK.unlock();
             }
         }
+    }
+
+    boolean isOffline() {
+        return offline;
     }
 
     boolean isVersionPinned() {

@@ -142,8 +142,8 @@ On the first knowledge query, the MCP server resolves the index in this order:
    from `~/.camel-kit/knowledge-index/` if the update fails. When a version is pinned,
    only that exact cached version qualifies. The index is opened
    directly from the cache, without per-startup extraction.
-3. **Classpath** — legacy fallback for uber-jars bundling the index, only when no
-   exact index version is pinned
+3. **Classpath** — legacy fallback for uber-jars bundling the index, only during unpinned
+   online resolution
 
 With `CAMEL_KIT_OFFLINE=true` or `-Dcamel.kit.offline=true`, the server resolves a local
 path or matching cached index without contacting the release service. Kit delegates

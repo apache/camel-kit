@@ -113,8 +113,10 @@ Downloaded archives are SHA-256 checked and activated atomically in
 By default it appends `-v2` to `knowledge.index.cache-dir`. The older cache remains available
 as a read-only fallback for the upgraded server. Keep the two directories separate.
 With `CAMEL_KIT_OFFLINE=true`, the upgraded runner uses a local path or matching cached index
-without contacting the release service. Kit keeps using the legacy cache for older runners. Failed checks, downloads or activations keep the previous
-working cache. A pinned client falls back only to its exact cached version. Discovery follows
+without contacting the release service. If the cache is empty, run a query online to populate it or
+set `KNOWLEDGE_INDEX_PATH` to an unpacked index. Kit keeps using the legacy cache for older runners.
+Failed checks, downloads or activations keep the previous working cache. A pinned client falls back
+only to its exact cached version. Discovery follows
 at most ten pages of 100 releases each, with a five-second deadline per page; use an explicit
 manifest if the list exceeds this bound. The first monorepo index must be published before
 its discovery endpoint is usable; until then use a local index or explicit legacy manifest.

@@ -251,6 +251,7 @@ class IndexDownloaderTimeoutTest {
                 return cache() + "-legacy";
             }
 
+            @Override
             public Optional<String> v2CacheDir() {
                 return Optional.of(cache().toString());
             }

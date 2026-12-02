@@ -63,13 +63,8 @@ jobs:
           launcher="$RUNNER_TEMP/kit-host/camel-launcher-$host_version/bin/camel.sh"
           chmod +x "$launcher"
           common=(--plugin "org.apache.camel:camel-jbang-plugin-kit:$kit_version" --maven-repository "$HOME/.m2/repository")
-          # The pinned Kit runner must keep working with v1 after the independent index release moves to v2.
-          ./mvnw -B -N dependency:copy -Dartifact=org.apache.lucene:lucene-core:9.12.1 -DoutputDirectory="$RUNNER_TEMP/legacy-lucene"
-          java -cp "$RUNNER_TEMP/legacy-lucene/*:$PWD/knowledge/schema/target/classes" tools/FixtureIndex.java "$RUNNER_TEMP/launcher-index"
-          ./mvnw -B -pl knowledge/mcp -am -Dtest=RetrievalQualityTest#releaseIndexHasExpectedMajor \
-            -Dsurefire.failIfNoSpecifiedTests=false -Dknowledge.index.path="$RUNNER_TEMP/launcher-index" -Deval.requireIndexMajor=9 test
           PATH="$JAVA_HOME/bin:/usr/bin:/bin" python3 tools/verify_camel_launcher.py --launcher "$launcher" \
-            "${common[@]}" --work-dir "$RUNNER_TEMP/kit-launcher" --knowledge-index "$RUNNER_TEMP/launcher-index"
+            "${common[@]}" --work-dir "$RUNNER_TEMP/kit-launcher" --knowledge-index "$PWD/knowledge/mcp/src/test/resources/lucene-9.12.1"
 
           # Use the same JBang distribution as the published snapshot smoke test.
           container=$(docker create docker.io/jbangdev/jbang-action:0.139.3@sha256:f5d2d51955d4b6c8ed005b880e6b5f48f0322585298d7e3c146f8241e2d44b01)
