@@ -3,10 +3,10 @@
 The repository contains three Maven release targets and a separate index-data release.
 Run all commands below from the repository root with `./mvnw`.
 
-| Target | POM | Tag | Scope |
+| Target | POM | Final tag | Scope |
 |---|---|---|---|
 | Shared parent | `pom.xml` | `camel-kit-parent-X.Y.Z` | Parent POM only (`-N`) |
-| Kit | `kit/pom.xml` | `camel-kit-X.Y.Z` | Kit and its five modules |
+| Kit | `kit/pom.xml` | `camel-kit-X.Y.Z` | Kit and its modules |
 | Knowledge | `knowledge/pom.xml` | `camel-kit-knowledge-X.Y.Z` | Knowledge code; excludes index data |
 | Index | `knowledge/index/src/main/resources/` | `knowledge-index-v2-YYYY.MM.DD-HHMMSS` | Validated ZIP and manifest |
 
@@ -69,7 +69,7 @@ a v1 directory for the released 0.0.2 runner. Lucene 10 runners accept v1 and v2
 
 1. Start from reviewed source on a release branch. Change only the selected product
    POM version and its child parent versions (or only the root version for a parent
-   release). Set its SCM tag. Keep the other product's version unchanged.
+   release). Set its SCM tag to the final tag in the table. Keep the other product's version unchanged.
 2. For a product release, set its shared parent to the intended released version.
    Confirm that this parent resolves from the public repository with an empty local
    Maven repository. Do not rely on a locally installed snapshot parent.
@@ -84,21 +84,143 @@ a v1 directory for the released 0.0.2 runner. Lucene 10 runners accept v1 and v2
    `./mvnw -B -Psourcecheck validate`, then
    `./mvnw -B -Plinux-ship-certification -Deval.requireVectors=true clean install`
    on Linux. The Knowledge quality gate must have a working vector leg.
-5. Validate the selected target, for example
-   `python3 tools/release_target.py kit --tag camel-kit-X.Y.Z`.
-   Review and sign the source commit and tag; record its full SHA.
-6. Dispatch **Stage Maven Release** with the target, exact tag, and expected SHA.
-   It tests and signs only the selected reactor and uploads a validated Central
-   staging deployment. `autoPublish` is disabled. No product release command should
-   deploy the entire root reactor.
-7. Prepare the source release candidate, signatures, checksums, verification and PMC
-   vote following the [Camel release guide](https://camel.apache.org/manual/release-guide.html)
-   and [ASF release policy](https://www.apache.org/legal/release-policy.html).
-   The staging workflow is an artifact-building aid, not a complete ASF release
-   process. Promote artifacts and publish release announcements only after approval.
-8. Advance only the released target to its next snapshot and restore its SCM tag to
-   `HEAD`. For Kit, synchronize launcher fallback versions again. Verify clean-cache
-   installation of the released CLI/plugin or standalone Knowledge runner.
+5. Sign the release commit. Choose the next candidate number starting at 1. Append
+   `-rcN` to the final tag. The Maven version and POM SCM tag stay final so the
+   approved candidate can be published without rebuilding. Sign the annotated RC
+   tag with an OpenPGP key in [Camel KEYS](https://downloads.apache.org/camel/KEYS).
+   For example, from the reviewed Kit release commit:
+
+   ```bash
+   target=kit
+   final=camel-kit-0.4.2
+   rc="$final-rc1"
+   sha=$(git rev-parse HEAD)
+   python3 tools/release_target.py "$target" --tag "$rc" --check-published-parent
+   git verify-commit "$sha"
+   git -c gpg.format=openpgp tag -s -u "$FINGERPRINT" -m "$rc" "$rc" "$sha"
+   git verify-tag "$rc"
+   git push origin "refs/tags/$rc"
+   ```
+
+## Stage the candidate
+
+Check the top-level LICENSE and NOTICE against the files in the selected source
+archive, including the vendored graph visualization libraries for Kit and the model,
+tokenizer and test data for Knowledge. Correct any missing licensing material in the
+release commit before calling the vote.
+
+Configure Maven staging with a Central token for the project's namespace
+(`MVN_CENTRAL_USER` and `MVN_CENTRAL_PASSWORD`) and the existing Maven signing
+secrets (`GPG_KEY`, base64-encoded, and `GPG_ID`). The source archive is signed
+on the release manager's workstation.
+
+Dispatch **Stage Maven Release** from `main` with the target, RC tag and reviewed
+40-character commit SHA. The workflow verifies the tag against Camel KEYS, archives
+the shared build files and selected target from that commit, and builds the Maven
+artifacts from the unpacked source. Central stops at `VALIDATED`. Record the
+deployment ID from the build log and the successful Actions run and attempt.
+Download its artifact named `<rc>-run-<attempt>`. It contains the source tarball and
+the exact `central-bundle.zip` supplied to Central. Voters can inspect the bundle
+using the Actions run link.
+
+On the release manager's workstation, set `candidate` to the absolute directory
+containing the two downloaded files. From the checked-out, verified RC, compare the
+source tar streams before signing the downloaded archive. Use the release manager's
+full OpenPGP fingerprint from Camel KEYS.
+
+```bash
+set -euo pipefail
+archive="apache-$final-src.tar.gz"
+tools/release_source.sh "$target" "$rc" | gzip -dc > "$candidate/from-tag.tar"
+gzip -dc "$candidate/$archive" | cmp "$candidate/from-tag.tar" -
+cd "$candidate"
+gpg --armor --local-user "$FINGERPRINT" --detach-sign "$archive"
+sha512sum "$archive" > "$archive.sha512"
+sha512sum central-bundle.zip
+```
+
+Use the ASF distribution Subversion repository. For the first release, create
+`dev/camel/camel-kit` and `release/camel/camel-kit` under
+`https://dist.apache.org/repos/dist` with `svn mkdir` if absent. Stage the three
+source files together in a fresh RC directory and record the printed SVN revision.
+
+```bash
+dist=https://dist.apache.org/repos/dist
+dev="$dist/dev/camel/camel-kit/$rc"
+svnmucc -m "Stage $rc" mkdir "$dev" \
+  put "$archive" "$dev/$archive" put "$archive.asc" "$dev/$archive.asc" \
+  put "$archive.sha512" "$dev/$archive.sha512"
+```
+
+## Vote on dev@camel.apache.org
+
+Start a `[VOTE] Release Apache Camel Kit <target> <version> (RC N)` thread.
+Identify the target and version, signed tag and full Git SHA, source URL and
+SVN revision, source SHA-512, signing key fingerprint and Camel KEYS URL.
+Include the Actions artifact link, Maven bundle SHA-512, Central deployment ID
+and the vote deadline (normally at least 72 hours). Invite binding and
+nonbinding votes. For Knowledge include the licensing review described above.
+
+Before casting a binding +1, each PMC voter downloads the three source files at
+the stated revision, checks the digest against the vote email, verifies the
+signature and fingerprint against Camel KEYS, inspects LICENSE, NOTICE and
+bundled material, and builds and tests the source on their own machine.
+Set `dev`, `revision`, `archive` and `final` from the vote email. Export the exact
+revision into a new directory:
+
+```bash
+svn export -r "$revision" "$dev@$revision" verify-rc
+cd verify-rc
+curl -fsSLo KEYS https://downloads.apache.org/camel/KEYS
+gpg --import KEYS
+sha512sum -c "$archive.sha512"
+gpg --verify "$archive.asc" "$archive"
+tar -xzf "$archive"
+cd "apache-$final-src"
+# Run the line for the target under vote with JDK 21:
+./mvnw -B -N clean verify                                         # parent
+./mvnw -B -f kit/pom.xml -Plinux-ship-certification clean verify   # Kit, on Linux
+./mvnw -B -f knowledge/pom.xml -Deval.requireVectors=true clean verify  # Knowledge
+```
+
+Compare the bundle digest with the vote email, inspect its Maven coordinates and
+verify the artifact signatures. The release manager posts a `[RESULT][VOTE]`
+on the same list with the tally, distinguishing Camel PMC votes. Approval requires
+at least three binding +1 votes and more binding +1 than binding -1 votes.
+See the [ASF release policy](https://www.apache.org/legal/release-policy.html#release-approval)
+and the [Camel release guide](https://camel.apache.org/manual/release-guide.html).
+
+## Promote the approved candidate
+
+After the passing result, use the SVN revision, Git SHA and Central deployment ID
+recorded in the vote. Copy the voted source, signature and checksum in one
+server-side operation. The destination is a new directory named after the final tag.
+
+```bash
+svnmucc -m "Release $final (approved $rc)" cp "$revision" "$dev" "$dist/release/camel/camel-kit/$final"
+```
+
+Confirm the files and checksum on [Apache Downloads](https://downloads.apache.org/camel/).
+In [Central Portal](https://central.sonatype.com/publishing/deployments), select the voted
+deployment ID, choose **Publish**, and verify that it reaches `PUBLISHED`. From the Git
+checkout, create and push the signed final tag at the approved SHA. If promotion is
+interrupted, inspect the destination, deployment ID and tag and resume the missing steps
+with the same artifacts.
+
+```bash
+git -c gpg.format=openpgp tag -s -u "$FINGERPRINT" -m "$final" "$final" "$sha"
+git push origin "refs/tags/$final"
+```
+
+Verify clean-cache installation from the public repository. Update the download page,
+publish any GitHub release against the final tag and announce the release on the Camel
+lists. Advance only the released target to its next snapshot, restore its SCM tag to
+`HEAD`, and synchronize Kit's launcher versions when releasing Kit.
+
+If the vote fails or the candidate changes, announce the outcome, drop its Central
+deployment and remove the abandoned directory from `dist/dev`. Preserve the old tag.
+Prepare a new signed RC with the next number, stage it and start a fresh vote. A
+rerun that produces a different bundle also requires a fresh candidate and vote.
 
 Before the nightly and manual Kit snapshot deployments, `python3 tools/check_camel_mcp_runner.py` resolves the
 pinned runner with an empty Maven repository. When the pin is a snapshot and its release JAR appears on Maven

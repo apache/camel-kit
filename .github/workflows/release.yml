@@ -9,7 +9,7 @@ on:
         type: choice
         options: [parent, kit, knowledge]
       tag:
-        description: 'Prepared release tag (for example, camel-kit-0.4.2)'
+        description: 'Signed candidate tag (for example, camel-kit-0.4.2-rc1)'
         required: true
         type: string
       expected_sha:
@@ -26,6 +26,11 @@ concurrency:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
+    env:
+      RELEASE_TARGET: ${{ inputs.target }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
@@ -36,17 +41,23 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
 
-      - name: Verify release identity
-        env:
-          RELEASE_TARGET: ${{ inputs.target }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
+      - name: Verify the candidate and extract the source to build
         run: |
           set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/camel-keys"
+          install -d -m 700 "$GNUPGHOME"
+          curl -fsSL https://downloads.apache.org/camel/KEYS | gpg --batch --import
+          ref="refs/tags/$RELEASE_TAG"
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
-          [[ "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" == "$EXPECTED_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" && "$(git rev-parse "$ref^{commit}")" == "$EXPECTED_SHA" ]]
+          [[ "$(git for-each-ref --format='%(tag)' "$ref")" == "$RELEASE_TAG" ]]
+          git verify-tag "$ref"
           python3 tools/release_target.py "$RELEASE_TARGET" --tag "$RELEASE_TAG" --check-published-parent
+          mkdir "$RUNNER_TEMP/candidate"
+          source_name="apache-${RELEASE_TAG%-rc*}-src"
+          tools/release_source.sh "$RELEASE_TARGET" "$RELEASE_TAG" > "$RUNNER_TEMP/candidate/$source_name.tar.gz"
+          tar -xzf "$RUNNER_TEMP/candidate/$source_name.tar.gz" -C "$RUNNER_TEMP"
+          echo "SOURCE_DIR=$RUNNER_TEMP/$source_name" >> "$GITHUB_ENV"
 
       - name: Set up JDK 21 and Maven Central settings
         uses: actions/setup-java@v6.3.0
@@ -80,6 +91,17 @@ jobs:
           GPG_ID: ${{ secrets.GPG_ID }}
           MAVEN_USERNAME: ${{ secrets.MVN_CENTRAL_USER }}
           MAVEN_PASSWORD: ${{ secrets.MVN_CENTRAL_PASSWORD }}
-          RELEASE_TARGET: ${{ inputs.target }}
-          RELEASE_TAG: ${{ inputs.tag }}
-        run: ./.github/workflows/release.sh
+        run: |
+          cd "$SOURCE_DIR"
+          ./.github/workflows/release.sh
+          shopt -s globstar nullglob
+          bundles=(**/target/central-publishing/central-bundle.zip)
+          [[ ${#bundles[@]} == 1 ]]
+          cp "${bundles[0]}" "$RUNNER_TEMP/candidate/"
+
+      - name: Save the source archive and Maven staging bundle for review
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ inputs.tag }}-run-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error

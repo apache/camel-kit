@@ -26,10 +26,12 @@ def validate(root, target, tag=None, snapshot=False):
         raise ValueError(f"{path}: expected a {'snapshot' if snapshot else 'release'} version, got {version}")
     if pom.findtext(NS + "artifactId") != artifact:
         raise ValueError(f"{path}: unexpected artifactId")
-    if tag is not None and tag != f"{artifact}-{version}":
-        raise ValueError(f"Tag must be {artifact}-{version}")
-    if tag is not None and pom.findtext(f"{NS}scm/{NS}tag") != tag:
-        raise ValueError(f"{path}: SCM tag must match {tag}")
+    if tag is not None:
+        final_tag = f"{artifact}-{version}"
+        if not re.fullmatch(re.escape(final_tag) + r"-rc[1-9][0-9]*", tag):
+            raise ValueError(f"Tag must be {final_tag}-rcN (N starts at 1)")
+        if pom.findtext(f"{NS}scm/{NS}tag") != final_tag:
+            raise ValueError(f"{path}: SCM tag must match the final tag {final_tag}")
     if target != "parent":
         parent = pom.find(NS + "parent")
         if (parent is None or parent.findtext(NS + "artifactId") != "camel-kit-parent"
