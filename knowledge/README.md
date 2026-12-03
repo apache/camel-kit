@@ -5,7 +5,7 @@ Knowledge layer for [Camel Kit](../README.md) -- semantic search over Apache Cam
 Release **0.0.2** bundles the Camel **4.22.1** catalog for endpoint validation.
 Development continues at **0.0.3-SNAPSHOT**. Unless explicitly marked `0.0.2`, this
 README describes the current monorepo sources. Their downloadable knowledge index
-uses independent `knowledge-index-v1-*` releases; the published `0.0.2` server keeps
+prefers independent `knowledge-index-v2-*` releases and can read v1 indexes; the published `0.0.2` server keeps
 its original download URL and does not support the new release-discovery or pinning options.
 
 ## Modules
@@ -119,38 +119,218 @@ the Apache advisory is still indexed without the optional enrichment; failures a
 later rebuild retries them. Rerun the rebuild command after updating the indexer to enrich previously
 skipped CVEs; completed index files are not changed automatically.
 
+## Collections
+
+Knowledge supports **named, versioned collections** for custom documentation sources. Each collection is isolated with its own index, cache, and release artifacts.
+
+### Collection Metadata
+
+Every collection stores:
+- **Collection ID**: unique identifier (e.g., `apache-camel`, `custom-vendor`)
+- **Collection version**: version string or content digest
+- **Collection sources**: JSON array of source repositories and versions
+
+The default `apache-camel` collection includes Apache Camel core, Quarkus, and Spring Boot documentation.
+
+### Building a Custom Collection
+
+Custom collections are now supported through the generic source reader.
+Provide a collection ID, version, and JSON array of repository sources:
+
+```bash
+./mvnw install -pl knowledge/index -Prebuild-index -am -B \
+  -Dcollection.id=my-vendor \
+  -Dcollection.version=1.0.0 \
+  -Dcollection.sources='[{"repo":"my-org/docs","branch":"main"}]'
+```
+
+The build produces an index under `knowledge/index/src/main/resources/knowledge-index/`.
+To query it locally, point the MCP server at the generated output directory:
+
+```bash
+java -Dknowledge.index.path=knowledge/index/src/main/resources/knowledge-index \
+  -Dknowledge.index.collection-id=my-vendor \
+  -jar knowledge/mcp/target/*-runner.jar
+```
+
+**Note**: The automated release workflow currently accepts only `apache-camel` for publication.
+Custom collections can be built and queried locally but not published to GitHub releases.
+
+**Collection sources format**: JSON array where each object can contain:
+- `repo`: repository identifier (e.g., `"apache/camel"`)
+- `branch`: branch name (optional)
+- `tag`: git tag or version (optional)
+- Any other metadata relevant to your documentation sources
+
+Example sources:
+```json
+[
+  {"repo":"apache/camel","branch":"main"},
+  {"repo":"apache/camel-quarkus","tag":"3.17.0"},
+  {"repo":"apache/camel-spring-boot","branch":"main"}
+]
+```
+
+The `camel_docs_index_info` MCP tool returns the parsed sources array showing what was indexed.
+
+Package the generated `knowledge-index/` as a GitHub Release asset tagged `knowledge-index-v2-my-vendor-YYYY.MM.DD-HHMMSS`.
+
+### Selecting a Collection
+
+Configure which collection the MCP server loads:
+
+```properties
+# Collection ID to load (default: apache-camel)
+knowledge.index.collection-id=my-vendor
+
+# Optional: pin exact version (default: latest available)
+knowledge.index.version=2024.11.29-123456
+
+# Whether to use mismatched collection if requested one unavailable (default: false)
+knowledge.index.allow-fallback=false
+```
+
+Collections are cached in isolated directories:
+```
+~/.camel-kit/knowledge-index-v2/
+  v2@2024.11.29-120000/              # apache-camel version directories
+  current                          # points to active apache-camel version
+  
+~/.camel-kit/knowledge-index-v2-collections/
+  my-vendor/
+    v2@2024.11.29-130000/
+    current
+  another-vendor/
+    v2@2024.11.30-140000/
+    current
+```
+
+**Cache isolation**: Custom collections use a sibling directory (`knowledge-index-v2-collections/`)
+completely outside the apache-camel pruning scope to prevent cache deletion during community updates.
+
+### Inspecting Collection Provenance
+
+Call `camel_docs_index_info()` to see the loaded collection:
+
+```json
+{
+  "collection_id": "apache-camel",
+  "collection_version": "2024.11.29-120000",
+  "collection_sources": [
+    {"repo": "apache/camel"},
+    {"repo": "apache/camel-quarkus"},
+    {"repo": "apache/camel-spring-boot"}
+  ],
+  "total_docs": 20367,
+  "embedding_model": "granite-embedding-small-english-r2-q8",
+  "search_mode": "hybrid+rerank",
+  "versions": ["4.18", "4.19", "4.20", "4.21", "4.22"],
+  "doc_types": {
+    "component": 450,
+    "eip": 65,
+    "manual": 850
+  }
+}
+```
+
+### Troubleshooting Collection Mismatches
+
+When a required collection is not found:
+
+```
+Collection mismatch: requested 'my-vendor' but index contains 'apache-camel' (version: 2024.11.29-120000).
+Index location: ~/.camel-kit/knowledge-index-v2/v2@2024.11.29-120000/
+Available collections may be cached at: ~/.camel-kit/knowledge-index-v2-collections/my-vendor/
+
+To use the loaded collection, set knowledge.index.collection-id=apache-camel
+Or enable fallback with knowledge.index.allow-fallback=true (uses apache-camel as fallback)
+```
+
+Resolution steps:
+1. Verify the collection ID matches your configuration
+2. Check GitHub releases for `knowledge-index-v2-my-vendor-*` tags
+3. For local development, use `knowledge.index.path=/path/to/index`
+4. Inspect cache directory for available collections
+
 ## Index Distribution
 
 The index is **data, not code** — it is published as a GitHub Release asset, not a Maven artifact.
 Reindexing is performed on a branch; the generated index is committed with a signed commit and reviewed through a PR.
 After that PR is merged, the `Index Release` workflow (manually dispatched from `main` with the reviewed commit SHA, independently of server releases)
 builds the reviewed index without regenerating it, runs the retrieval-quality gate (`RetrievalQualityTest`, with working
-vectors required), verifies that the build did not modify the index, and publishes the reviewed `knowledge-index.zip` +
-`index.json` to a release tagged `knowledge-index-v1-YYYY.MM.DD-HHMMSS`.
+vectors and a Lucene 10 index required), verifies that the build did not modify the index, and publishes the reviewed `knowledge-index.zip` +
+`index.json` to a release tagged `knowledge-index-v2-YYYY.MM.DD-HHMMSS` (apache-camel collection) or 
+`knowledge-index-v2-{collection-id}-YYYY.MM.DD-HHMMSS` (custom collections). Existing v1 releases remain available to Lucene 9 clients.
+
+### Publishing Custom Collections
+
+**Note**: Currently only `apache-camel` can be published through the automated release workflow.
+Custom collections can be built and queried locally using `GenericDocumentDomain` (see "Building
+a Custom Collection" above).
+
+To use a custom collection locally:
+
+1. **Build the custom index** using GenericDocumentDomain:
+   ```bash
+   ./mvnw clean install -pl knowledge/index -am -Prebuild-index -B \
+     -Dcollection.id=my-vendor \
+     -Dcollection.version=1.0.0 \
+     -Dcollection.sources='[{"repo":"my-org/docs","tag":"v1.0.0"}]'
+   ```
+
+2. **Query the index** by pointing the MCP server at the generated directory:
+   ```bash
+   java -Dknowledge.index.path=knowledge/index/src/main/resources/knowledge-index \
+     -Dknowledge.index.collection-id=my-vendor \
+     -jar knowledge/mcp/target/*-runner.jar
+   ```
+
+**Collection ID requirements**:
+- Must contain only ASCII letters, digits, and hyphens (`[a-zA-Z0-9-]+`)
+- Cannot use reserved names: `current`, `etag`, or names ending with `.part`
+- Used in both release tags and cache directory paths
+
+**Collection metadata** stamped in each index:
+- `collection_id`: identifies the documentation set
+- `collection_version`: timestamp or semantic version
+- `collection_sources`: JSON array describing indexed repositories and branches
+
+Custom collections are **completely isolated**: separate indexes, separate cache directories 
+(`~/.camel-kit/knowledge-index-v2-collections/{collection-id}/`), and separate release tag namespaces.
+The `apache-camel` collection uses the configured cache directory root for backward compatibility. 
+Custom collections use a sibling directory to stay outside the community pruning scope.
 
 On the first knowledge query, the MCP server resolves the index in this order:
 
 1. **`knowledge.index.path`** — a local index directory, used in place (dev, tests, air-gapped)
 2. **Release discovery** — query `https://api.github.com/repos/apache/camel-kit/releases`
-   and select the newest published `knowledge-index-v1-YYYY.MM.DD-HHMMSS` release.
+   and select the newest published release for the configured collection ID.
+   For `apache-camel` (default): `knowledge-index-v2-YYYY.MM.DD-HHMMSS`, or the newest v1 release when only v1 is available.
+   For custom collections: `knowledge-index-v2-{collection-id}-YYYY.MM.DD-HHMMSS`
    Product releases, drafts, prereleases and other format channels are ignored.
-   `knowledge.index.version=YYYY.MM.DD-HHMMSS` selects an exact index tag instead.
+   `knowledge.index.version=YYYY.MM.DD-HHMMSS` selects that exact timestamp, trying its v2 tag first and its v1 tag if the v2 tag is absent.
    An explicit `knowledge.index.url` bypasses discovery and supports legacy or mirrored manifests.
-   The manifest must match the selected tag, v1 format, embedding model and 384 dimensions.
-   The archive is SHA-256 verified, unzipped and activated atomically in
-   `~/.camel-kit/knowledge-index/`. A failed update retains the previous working index;
-   a pinned client may fall back only to that exact cached version. The index is opened
-   directly from the cache, without per-startup extraction.
-3. **Classpath** — legacy fallback for uber-jars bundling the index, only when no
-   exact index version is pinned
+   The manifest must match the selected tag’s timestamp, format, embedding model and dimensions.
+   The archive is SHA-256 verified, unzipped and activated atomically in the cache directory:
+   - `apache-camel`: `~/.camel-kit/knowledge-index-v2/` (can also read previously cached v1 index from `~/.camel-kit/knowledge-index/` if the update fails)
+   - Custom collections: `~/.camel-kit/knowledge-index-v2-collections/{collection-id}/`
+   
+   A failed update retains the previous working index; a pinned client may fall back only 
+   to that exact cached version. The index is opened directly from the cache, without per-startup extraction.
+3. **Classpath** — legacy fallback for uber-jars bundling the index, only during unpinned
+   online resolution
 
-Discovery runs on the first knowledge query in each server process. It follows at most
+With `CAMEL_KIT_OFFLINE=true` or `-Dcamel.kit.offline=true`, the server resolves a local
+path or matching cached index without contacting the release service. Kit delegates
+offline cache selection to runners that support it.
+
+Online discovery runs on the first knowledge query in each server process. It follows at most
 10 release-list pages (100 releases per page); configure an explicit manifest URL if
 that bound is exceeded. Each page has the same five-second response deadline as a manifest.
-The v1 manifest contract is `formatVersion: 1`, model
-`granite-embedding-small-english-r2-q8`, and `embeddingDimensions: 384`. Legacy manifests
-may omit format and dimension fields, but must identify that model. New publishers
-include all fields. A breaking format or model change requires a new channel.
+Lucene 10 indexes use manifest `formatVersion: 2`. Lucene 9 indexes use `formatVersion: 1`.
+Both use `granite-embedding-small-english-r2-q8` and `embeddingDimensions: 384`. Legacy v1
+manifests may omit format and dimension fields if they identify that model. New manifests
+must include all three fields.
 
 The first monorepo index release must be published before default discovery is usable.
 Until then, set `knowledge.index.path` to the committed local index, or use the old
@@ -302,7 +482,8 @@ response `match: "fuzzy"`; exact hits use `match: "exact"`, and no results use `
 | `knowledge.index.url` | Explicit manifest URL (https:// or file://); overrides discovery | unset |
 | `knowledge.index.version` | Exact downloaded index version (tag suffix); no fallback to another version; local path takes precedence | unset, newest compatible |
 | `knowledge.index.releases-url` | GitHub-compatible releases API endpoint | `https://api.github.com/repos/apache/camel-kit/releases` |
-| `knowledge.index.cache-dir` | Local cache for downloaded index versions | `~/.camel-kit/knowledge-index` |
+| `knowledge.index.cache-dir` | Older servers’ cache, used as a read-only fallback by Lucene 10 servers | `~/.camel-kit/knowledge-index` |
+| `knowledge.index.v2-cache-dir` | Writable cache for the Lucene 10 server. Use a separate directory outside the older cache | `knowledge.index.cache-dir` with `-v2` appended |
 
 ### Cache locations (gitignored)
 

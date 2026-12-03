@@ -26,7 +26,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@v7.0.1
 
       - name: Verify reviewed source
         env:
@@ -37,7 +37,7 @@ jobs:
           [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5.2.0
+        uses: actions/setup-java@v6.3.0
         with:
           java-version: 21
           distribution: 'temurin'
@@ -46,14 +46,45 @@ jobs:
       - name: Build reviewed index
         run: ./mvnw install -pl knowledge/index -am -B -Dformat.skip=true
 
+      # Read collection ID before quality gate to configure tests appropriately
+      - name: Read collection metadata
+        id: collection
+        run: |
+          COLLECTION_ID=$(jq -r '.collectionId // "apache-camel"' knowledge/index/src/main/resources/index.json)
+          echo "collection_id=$COLLECTION_ID" >> "$GITHUB_OUTPUT"
+          echo "Collection ID: $COLLECTION_ID"
+
       # Quality gate — the mcp tests evaluate the reviewed in-repo index
       # (knowledge.index.path in test config points at knowledge/index/src/main/resources/knowledge-index).
       # eval.requireVectors makes a disabled vector leg (model mismatch / failed
       # embedding self-check) a hard failure instead of graceful degradation.
+      # -am builds required dependencies (schema, embedding modules)
       - name: Retrieval quality gate
+        if: steps.collection.outputs.collection_id == 'apache-camel'
         run: >
           ./mvnw test -pl knowledge/mcp -am -B -Dformat.skip=true
-          -Deval.requireVectors=true
+          -Deval.requireVectors=true -Deval.requireIndexMajor=10
+
+      # Custom collections are not yet supported for publication
+      # Fail if someone tries to release a custom collection
+      - name: Reject custom collection publication
+        if: steps.collection.outputs.collection_id != 'apache-camel'
+        run: |
+          echo "ERROR: Custom collection publication is not yet supported."
+          echo "Collection ID: ${{ steps.collection.outputs.collection_id }}"
+          echo "Currently only apache-camel collection can be published."
+          echo ""
+          echo "To build custom collections locally:"
+          echo "  ./mvnw install -pl knowledge/index -Prebuild-index -am -B \\"
+          echo "    -Dcollection.id=my-vendor \\"
+          echo "    -Dcollection.version=1.0.0 \\"
+          echo "    -Dcollection.sources='[{\"repo\":\"my-org/docs\",\"branch\":\"main\"}]'"
+          echo ""
+          echo "Query with:"
+          echo "  java -Dknowledge.index.path=knowledge/index/src/main/resources/knowledge-index \\"
+          echo "    -Dknowledge.index.collection-id=my-vendor \\"
+          echo "    -jar knowledge/mcp/target/*-runner.jar"
+          exit 1
 
       - name: Verify reviewed index is unchanged
         run: |
@@ -63,9 +94,18 @@ jobs:
       - name: Package index and manifest
         id: package
         run: |
-          jq -e '.formatVersion == 1 and .embeddingDimensions == 384 and .embeddingModel == "granite-embedding-small-english-r2-q8"' knowledge/index/src/main/resources/index.json
+          jq -e '.formatVersion == 2 and .embeddingDimensions == 384 and .embeddingModel == "granite-embedding-small-english-r2-q8"' knowledge/index/src/main/resources/index.json
           VERSION=$(date -u +%Y.%m.%d-%H%M%S)
-          TAG="knowledge-index-v1-$VERSION"
+
+          # Read collection ID from index manifest to support custom collections
+          # For apache-camel (default), use legacy tag format without collection ID in tag
+          COLLECTION_ID=$(jq -r '.collectionId // "apache-camel"' knowledge/index/src/main/resources/index.json)
+
+          if [ "$COLLECTION_ID" = "apache-camel" ]; then
+            TAG="knowledge-index-v2-$VERSION"
+          else
+            TAG="knowledge-index-v2-${COLLECTION_ID}-$VERSION"
+          fi
           (cd knowledge/index/src/main/resources && zip -9 -q -r "$GITHUB_WORKSPACE/knowledge-index.zip" knowledge-index)
           SHA256=$(sha256sum knowledge-index.zip | cut -d' ' -f1)
           SIZE=$(stat -c%s knowledge-index.zip)
@@ -74,6 +114,7 @@ jobs:
              knowledge/index/src/main/resources/index.json > index.json
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "collection_id=$COLLECTION_ID" >> "$GITHUB_OUTPUT"
           cat index.json
 
       - name: Publish release

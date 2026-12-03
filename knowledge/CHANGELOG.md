@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Custom documentation collections** — support for building, distributing, and selecting  
+  versioned knowledge collections beyond `apache-camel`. Each collection is independently  
+  indexed, cached, and tagged with collection-specific metadata (`collection_id`,  
+  `collection_version`, `collection_sources`). Collections are completely isolated:  
+  separate indexes, separate cache directories, and separate GitHub release tag namespaces  
+  (`knowledge-index-v2-{collection-id}-{version}`). The `apache-camel` collection uses
+  the root cache directory and legacy tag format for backward compatibility.  
+  Set `knowledge.index.collection-id={id}` to select a collection; build custom indexes  
+  with Maven properties `-Dcollection.id`, `-Dcollection.version`, `-Dcollection.sources`.  
+  Collection IDs are validated to prevent path traversal attacks. Staged indexes are  
+  verified before activation to ensure collection metadata matches configuration, preventing  
+  mislabeled releases from displacing working snapshots.
+
 ### Fixed
 
 - Recover cached document repositories with an invalid `.git` directory by re-cloning
@@ -20,8 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Knowledge Git history and independent product releases.
 - Migrate Java packages to `org.apache.camel.kit` and Knowledge Maven coordinates to
   `org.apache.camel`. Java consumers must update imports and dependencies.
-- Discover compatible `knowledge-index-v1-*` releases independently of product releases;
-  support exact index pins and reject incompatible updates while retaining the working cache.
+- Upgrade the Knowledge indexer and server to Lucene 10 and publish new indexes under `knowledge-index-v2-*`.
+  The server discovers the newest v2 release, or the newest v1 release when only v1 is available.
+  It honors exact pins and rejects incompatible updates while retaining the working cache.
+  Its separate writable cache lets older clients continue to read their v1 data.
 - Add target-specific Maven staging and maintainer-triggered index publication. Kit keeps its
   released Knowledge runner pin; group and version overrides allow explicit adoption.
 

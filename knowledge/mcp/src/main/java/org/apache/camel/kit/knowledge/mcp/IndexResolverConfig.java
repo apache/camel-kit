@@ -30,4 +30,21 @@ public interface IndexResolverConfig {
     /** Local cache directory holding downloaded index versions. */
     @WithDefault("${user.home}/.camel-kit/knowledge-index")
     String cacheDir();
+
+    /** Separate writable cache so older servers can never activate a Lucene 10 index. */
+    Optional<String> v2CacheDir();
+
+    /**
+     * Collection ID to load. When absent, defaults to "apache-camel" for backward compatibility. Collection-specific
+     * releases are tagged as: knowledge-index-v{format}-{collectionId}-{version}
+     */
+    @WithDefault("apache-camel")
+    String collectionId();
+
+    /**
+     * Whether to allow fallback to default "apache-camel" collection when the requested collection is not found.
+     * Default is false - missing required collection will fail with a clear error.
+     */
+    @WithDefault("false")
+    boolean allowFallback();
 }

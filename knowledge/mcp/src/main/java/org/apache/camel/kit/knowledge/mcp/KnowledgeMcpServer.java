@@ -12,6 +12,8 @@ import org.apache.camel.catalog.CamelCatalog;
 import org.apache.camel.catalog.DefaultCamelCatalog;
 import org.apache.camel.catalog.EndpointValidationResult;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import org.slf4j.Logger;
@@ -34,6 +36,9 @@ public class KnowledgeMcpServer {
     /** Catalog for deterministic endpoint validation. Bundles a single Camel version's metadata. */
     private final CamelCatalog catalog = new DefaultCamelCatalog(true);
 
+    /** JSON mapper for parsing and validating collection sources. */
+    private final ObjectMapper mapper = new ObjectMapper();
+
     @Tool(description = "Look up Apache Camel documentation for a specific component. " +
                         "Returns component reference, usage examples, and configuration options. " +
                         "The 'match' field distinguishes exact catalog hits from fuzzy full-text fallback — " +
@@ -45,22 +50,24 @@ public class KnowledgeMcpServer {
             @ToolArg(description = "Runtime filter: 'quarkus' or 'spring-boot'. Optional.",
                      required = false) String runtime) {
         try {
+            // Search across all domains in the loaded collection
+            String domain = getDefaultDomain();
             String normalizedRuntime = normalizeRuntime(runtime);
             // Index versions are major.minor — '4.14.1' would silently zero out the exact term filter
             String normalizedVersion = normalizeMinor(version);
 
             List<LuceneSearchService.SearchResult> results
-                    = searchService.lookupComponent(DOMAIN, component, normalizedVersion, normalizedRuntime);
+                    = searchService.lookupComponent(domain, component, normalizedVersion, normalizedRuntime);
 
             if (results.isEmpty() && normalizedRuntime != null) {
-                results = searchService.lookupComponent(DOMAIN, component, normalizedVersion, null);
+                results = searchService.lookupComponent(domain, component, normalizedVersion, null);
             }
 
             String match = "exact";
             if (results.isEmpty()) {
                 match = "fuzzy";
                 String query = "camel-" + component + " component";
-                results = searchService.search(DOMAIN, query, normalizedVersion, null, 5);
+                results = searchService.search(domain, query, normalizedVersion, null, 5);
             }
 
             if (results.isEmpty()) {
@@ -74,18 +81,20 @@ public class KnowledgeMcpServer {
         }
     }
 
-    @Tool(description = "Search Apache Camel documentation by keyword. " +
+    @Tool(description = "Search documentation by keyword. " +
                         "Covers component references, EIP patterns, user manual, migration guides, " +
-                        "getting started guides, and release notes.")
+                        "getting started guides, and release notes from the loaded collection.")
     public String camel_docs_search(
             @ToolArg(description = "Search query, e.g., 'configure SSL for HTTP component'") String query,
-            @ToolArg(description = "Camel version filter (major.minor, e.g., '4.14'). Optional.",
+            @ToolArg(description = "Version filter (major.minor, e.g., '4.14'). Optional.",
                      required = false) String version,
             @ToolArg(description = "Maximum results to return (default 5, max 25)",
                      required = false) Integer max_results) {
         try {
+            // Use collection-aware domain: apache_camel for community, all domains for custom
+            String domain = getDefaultDomain();
             List<LuceneSearchService.SearchResult> results
-                    = searchService.search(DOMAIN, query, normalizeMinor(version), null, clamp(max_results, 5));
+                    = searchService.search(domain, query, normalizeMinor(version), null, clamp(max_results, 5));
             if (results.isEmpty()) {
                 logZeroHit("search", query);
             }
@@ -207,9 +216,11 @@ public class KnowledgeMcpServer {
         }
     }
 
-    @Tool(description = "Get knowledge index metadata: covered Camel versions, document counts per type, " +
-                        "embedding model, and the active search mode. Use this to check whether a version or topic " +
-                        "is covered before trusting empty search results.")
+    @Tool(description = "Get knowledge index metadata: collection ID and version, covered Camel versions, document counts per type, "
+                        +
+                        "embedding model, sources, and the active search mode. Use this to check whether a version or topic "
+                        +
+                        "is covered before trusting empty search results, and to identify which collection is loaded.")
     public String camel_docs_index_info() {
         try {
             LuceneSearchService.IndexInfo info = searchService.indexInfo();
@@ -219,18 +230,63 @@ public class KnowledgeMcpServer {
             String versions = info.versions().stream()
                     .map(v -> "\"" + escape(v) + "\"")
                     .collect(Collectors.joining(","));
-            return "{\"total_docs\":" + info.totalDocs()
-                   + ",\"embedding_model\":\""
-                   + escape(info.embeddingModel() != null ? info.embeddingModel() : "unknown") + "\""
-                   + ",\"search_mode\":\"" + escape(info.searchMode()) + "\""
-                   + ",\"versions\":[" + versions + "]"
-                   + ",\"doc_types\":{" + docTypes + "}}";
+
+            StringBuilder result = new StringBuilder();
+            result.append("{\"collection_id\":\"")
+                    .append(escape(
+                            searchService.getCollectionId() != null ? searchService.getCollectionId() : "unknown"))
+                    .append("\",\"collection_version\":\"")
+                    .append(escape(searchService.getCollectionVersion() != null
+                            ? searchService.getCollectionVersion() : "unversioned"))
+                    .append('"');
+
+            // Parse and validate collection_sources as JSON array
+            if (searchService.getCollectionSources() != null) {
+                try {
+                    JsonNode sourcesNode = mapper.readTree(searchService.getCollectionSources());
+                    if (sourcesNode.isArray()) {
+                        // Re-serialize with proper JSON encoding
+                        result.append(",\"collection_sources\":").append(mapper.writeValueAsString(sourcesNode));
+                    } else {
+                        LOG.warn("Collection sources is not a valid JSON array, omitting from response");
+                    }
+                } catch (Exception e) {
+                    LOG.warn("Failed to parse collection sources as JSON: {}", e.toString());
+                    // Omit malformed sources from response instead of breaking the entire JSON
+                }
+            }
+
+            result.append(",\"total_docs\":").append(info.totalDocs())
+                    .append(",\"embedding_model\":\"")
+                    .append(escape(info.embeddingModel() != null ? info.embeddingModel() : "unknown"))
+                    .append("\",\"search_mode\":\"").append(escape(info.searchMode()))
+                    .append("\",\"versions\":[").append(versions)
+                    .append("],\"doc_types\":{").append(docTypes)
+                    .append("}}");
+
+            return result.toString();
         } catch (Exception e) {
             return errorJson(e);
         }
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────
+
+    /**
+     * Get the default domain to search. For backward compatibility with apache-camel collection, returns
+     * "apache_camel". For custom collections, returns null to search all domains.
+     *
+     * Note: Does not catch exceptions - if searchService failed to initialize, let the error propagate to the tool's
+     * error handler rather than retrying init.
+     */
+    private String getDefaultDomain() {
+        String collectionId = searchService.getCollectionId();
+        if ("apache-camel".equals(collectionId)) {
+            return DOMAIN; // "apache_camel" for backward compatibility
+        }
+        // For custom collections, search all domains (null = all domains)
+        return null;
+    }
 
     private static int clamp(Integer maxResults, int defaultValue) {
         int v = maxResults != null ? maxResults : defaultValue;
@@ -264,6 +320,8 @@ public class KnowledgeMcpServer {
     }
 
     private String errorJson(Exception e) {
+        // Don't try to access searchService here - if init failed, it's not usable
+        // LuceneSearchService.init() already includes collection context in its error message
         return "{\"error\":\"" + escape(e.getMessage()) + "\"}";
     }
 

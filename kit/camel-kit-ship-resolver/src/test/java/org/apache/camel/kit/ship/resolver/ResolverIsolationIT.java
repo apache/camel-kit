@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -57,9 +58,6 @@ class ResolverIsolationIT {
             assertFalse(entries.stream().anyMatch(
                     name -> name
                             .startsWith(INTERNAL_PREFIX + "org/apache/maven/repository/internal/MavenResolverModule")));
-            assertTrue(entries.contains(INTERNAL_PREFIX + "org/slf4j/impl/StaticLoggerBinder.class"));
-            assertTrue(entries.contains(INTERNAL_PREFIX + "org/slf4j/impl/StaticMDCBinder.class"));
-            assertTrue(entries.contains(INTERNAL_PREFIX + "org/slf4j/impl/StaticMarkerBinder.class"));
             assertEquals(
                     Set.of(),
                     entries.stream()
@@ -73,6 +71,20 @@ class ResolverIsolationIT {
             assertEmbeddedVersions(archive, "org.apache.maven.resolver", System.getProperty("ship.resolver.version"));
             assertEmbeddedVersions(archive, "org.apache.maven", System.getProperty("ship.maven.provider.version"));
             assertEmbeddedVersions(archive, "org.slf4j", System.getProperty("ship.slf4j.version"));
+        }
+    }
+
+    @Test
+    void shadedSlf4jLoadsItsNopProvider() throws Exception {
+        String slf4j = INTERNAL_PREFIX.replace('/', '.') + "org.slf4j.";
+        try (URLClassLoader isolated = new URLClassLoader(
+                new URL[]{resolverJar().toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            Class<?> service = isolated.loadClass(slf4j + "spi.SLF4JServiceProvider");
+            assertEquals(List.of(slf4j + "nop.NOPServiceProvider"),
+                    ServiceLoader.load(service, isolated).stream().map(provider -> provider.type().getName()).toList());
+            Class<?> factory = isolated.loadClass(slf4j + "LoggerFactory");
+            assertEquals(isolated.loadClass(slf4j + "helpers.NOPLoggerFactory"),
+                    factory.getMethod("getILoggerFactory").invoke(null).getClass());
         }
     }
 

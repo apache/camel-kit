@@ -27,11 +27,11 @@
         <module>mcp</module>
     </modules>
     <properties>
-        <lucene.version>9.12.1</lucene.version>
+        <lucene.version>10.6.0</lucene.version>
         <onnxruntime.version>1.19.0</onnxruntime.version>
-        <djl.version>0.36.0</djl.version>
+        <djl.version>0.40.0</djl.version>
         <junit.version>5.11.4</junit.version>
-        <snakeyaml.version>2.3</snakeyaml.version>
+        <snakeyaml.version>2.7</snakeyaml.version>
         <json.version>20260719</json.version>
         <slf4j.version>2.0.16</slf4j.version>
         <maven.resolver.version>1.9.24</maven.resolver.version>
@@ -44,6 +44,11 @@
             <dependency>
                 <groupId>org.apache.lucene</groupId>
                 <artifactId>lucene-core</artifactId>
+                <version>${lucene.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.lucene</groupId>
+                <artifactId>lucene-backward-codecs</artifactId>
                 <version>${lucene.version}</version>
             </dependency>
             <dependency>

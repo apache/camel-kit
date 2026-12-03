@@ -38,8 +38,7 @@ class VectorDiagnosticTest {
                 int size = values != null ? values.size() : 0;
                 totalVectors += size;
                 if (values != null && size > 0) {
-                    values.nextDoc();
-                    float[] first = values.vectorValue();
+                    float[] first = values.vectorValue(0);
                     double norm = 0;
                     for (float v : first) {
                         norm += v * v;
@@ -57,7 +56,7 @@ class VectorDiagnosticTest {
             System.out.println("KNN top10 (no filter):");
             for (ScoreDoc sd : top.scoreDocs) {
                 System.out.printf("  [%.4f] %s%n", sd.score,
-                        searcher.doc(sd.doc).get(KnowledgeFields.ID));
+                        searcher.storedFields().document(sd.doc).get(KnowledgeFields.ID));
             }
 
             // Bulk check: same-text cosine across many chunks, split by text length
@@ -70,9 +69,11 @@ class VectorDiagnosticTest {
                     if (values == null) {
                         continue;
                     }
-                    while (values.nextDoc() != org.apache.lucene.search.DocIdSetIterator.NO_MORE_DOCS
+                    var docs = values.iterator();
+                    var storedFields = leaf.reader().storedFields();
+                    while (docs.nextDoc() != org.apache.lucene.search.DocIdSetIterator.NO_MORE_DOCS
                             && checked < 40) {
-                        var d = leaf.reader().document(values.docID());
+                        var d = storedFields.document(docs.docID());
                         String content = d.get(KnowledgeFields.CONTENT);
                         String title = d.get(KnowledgeFields.SECTION_TITLE);
                         if (content == null) {
@@ -80,7 +81,7 @@ class VectorDiagnosticTest {
                         }
                         String text = title + " " + content;
                         float[] fresh = provider.embed(text);
-                        float[] stored = values.vectorValue();
+                        float[] stored = values.vectorValue(docs.index());
                         double dot = 0;
                         for (int i = 0; i < stored.length; i++) {
                             dot += stored[i] * fresh[i];
@@ -111,7 +112,7 @@ class VectorDiagnosticTest {
                             "apache-camel-4.18-component-file-component-introduction")),
                     1);
             if (td.scoreDocs.length > 0) {
-                var doc = searcher.doc(td.scoreDocs[0].doc);
+                var doc = searcher.storedFields().document(td.scoreDocs[0].doc);
                 String text = doc.get(KnowledgeFields.SECTION_TITLE) + " " + doc.get(KnowledgeFields.CONTENT);
                 float[] fresh = provider.embed(text);
 
@@ -121,9 +122,13 @@ class VectorDiagnosticTest {
                     if (docId >= leaf.docBase && docId < leaf.docBase + leaf.reader().maxDoc()) {
                         FloatVectorValues values = leaf.reader().getFloatVectorValues(KnowledgeFields.EMBEDDING);
                         int target = docId - leaf.docBase;
-                        while (values.nextDoc() != org.apache.lucene.search.DocIdSetIterator.NO_MORE_DOCS) {
-                            if (values.docID() == target) {
-                                float[] stored = values.vectorValue();
+                        if (values == null) {
+                            continue;
+                        }
+                        var docs = values.iterator();
+                        while (docs.nextDoc() != org.apache.lucene.search.DocIdSetIterator.NO_MORE_DOCS) {
+                            if (docs.docID() == target) {
+                                float[] stored = values.vectorValue(docs.index());
                                 double dot = 0;
                                 for (int i = 0; i < stored.length; i++) {
                                     dot += stored[i] * fresh[i];

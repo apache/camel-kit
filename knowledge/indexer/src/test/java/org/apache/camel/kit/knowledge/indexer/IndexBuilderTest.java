@@ -61,9 +61,9 @@ class IndexBuilderTest {
             // Exact component lookup
             TopDocs hits = searcher.search(
                     new TermQuery(new Term(KnowledgeFields.COMPONENT, "http4")), 10);
-            assertEquals(1, hits.totalHits.value);
+            assertEquals(1, hits.totalHits.value());
 
-            Document doc = searcher.doc(hits.scoreDocs[0].doc);
+            Document doc = searcher.storedFields().document(hits.scoreDocs[0].doc);
             assertEquals("chunk-1", doc.get(KnowledgeFields.ID));
             assertEquals("test_migration", doc.get(KnowledgeFields.DOMAIN));
             assertEquals("http4 renamed to http", doc.get(KnowledgeFields.CONTENT));
@@ -116,11 +116,11 @@ class IndexBuilderTest {
 
             TopDocs hitsA = searcher.search(
                     new TermQuery(new Term(KnowledgeFields.DOMAIN, "domain_a")), 10);
-            assertEquals(1, hitsA.totalHits.value);
+            assertEquals(1, hitsA.totalHits.value());
 
             TopDocs hitsB = searcher.search(
                     new TermQuery(new Term(KnowledgeFields.DOMAIN, "domain_b")), 10);
-            assertEquals(1, hitsB.totalHits.value);
+            assertEquals(1, hitsB.totalHits.value());
         }
     }
 }

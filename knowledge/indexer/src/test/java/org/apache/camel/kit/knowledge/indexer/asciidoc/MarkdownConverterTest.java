@@ -20,7 +20,7 @@ class MarkdownConverterTest {
     private String convert(String adoc) {
         return asciidoctor.convert(adoc, Options.builder()
                 .backend("markdown")
-                .headerFooter(false)
+                .standalone(false)
                 .build());
     }
 

@@ -68,22 +68,71 @@ class IndexDownloaderTest {
 
             @Override
             public String cacheDir() {
-                return cacheDir.toString();
+                return cacheDir + "-legacy";
+            }
+
+            @Override
+            public Optional<String> v2CacheDir() {
+                return Optional.of(cacheDir.toString());
+            }
+
+            @Override
+            public String collectionId() {
+                return "apache-camel";
+            }
+
+            @Override
+            public boolean allowFallback() {
+                return false;
             }
         };
     }
 
-    /** Publishes a fake index release (zip + manifest) into publishDir; returns the manifest URL. */
+    /** Creates a minimal valid Lucene index with a marker field for test verification. */
+    private void createMinimalLuceneIndex(Path indexDir, String marker) throws Exception {
+        LuceneTestFixtures.createMinimalIndex(indexDir, marker);
+    }
+
+    /** Reads the marker field from a Lucene index for test verification. */
+    private String readIndexMarker(Path indexDir) throws Exception {
+        return LuceneTestFixtures.readMarker(indexDir);
+    }
+
+    /** Publishes a test index release (zip + manifest) into publishDir; returns the manifest URL. */
     private String publish(String version, String content, String sha256Override) throws Exception {
         publishDir = tmp.resolve("publish");
         Files.createDirectories(publishDir);
         cacheDir = tmp.resolve("cache");
 
         Path zip = publishDir.resolve("knowledge-index.zip");
-        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zip))) {
-            zos.putNextEntry(new ZipEntry("knowledge-index/segments_1"));
-            zos.write(content.getBytes());
-            zos.closeEntry();
+        try {
+            // Create a real Lucene index for the fixture
+            // Use a sanitized directory name for the index source to avoid filesystem issues
+            String safeVersion = version.replaceAll("[^a-zA-Z0-9._-]", "_");
+            Path indexSource = tmp.resolve("index-source-" + safeVersion);
+            createMinimalLuceneIndex(indexSource, content);
+
+            // Package the index into a zip
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zip))) {
+                java.nio.file.Files.walk(indexSource).filter(Files::isRegularFile).forEach(file -> {
+                    try {
+                        String relativePath = indexSource.relativize(file).toString();
+                        zos.putNextEntry(new ZipEntry("knowledge-index/" + relativePath));
+                        Files.copy(file, zos);
+                        zos.closeEntry();
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                });
+            }
+        } catch (Exception e) {
+            // For invalid versions that can't create a Lucene index, create a minimal zip
+            // The downloader will reject it anyway, but we need a valid zip for the test
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zip))) {
+                zos.putNextEntry(new ZipEntry("knowledge-index/_metadata"));
+                zos.write(content.getBytes());
+                zos.closeEntry();
+            }
         }
 
         String sha = sha256Override != null
@@ -146,7 +195,7 @@ class IndexDownloaderTest {
 
         IndexDownloader.ResolvedIndex first = downloader(null, url).resolve();
         assertEquals(cacheDir.resolve("2026.07.06"), first.dir());
-        assertEquals("index-bytes", Files.readString(first.dir().resolve("segments_1")),
+        assertEquals("index-bytes", readIndexMarker(first.dir()),
                 "Top-level zip dir must be stripped");
         assertEquals("2026.07.06", Files.readString(cacheDir.resolve("current")).trim());
 
@@ -241,7 +290,22 @@ class IndexDownloaderTest {
 
             @Override
             public String cacheDir() {
-                return cacheDir.toString();
+                return cacheDir + "-legacy";
+            }
+
+            @Override
+            public Optional<String> v2CacheDir() {
+                return Optional.of(cacheDir.toString());
+            }
+
+            @Override
+            public String collectionId() {
+                return "apache-camel";
+            }
+
+            @Override
+            public boolean allowFallback() {
+                return false;
             }
         };
     }
@@ -297,7 +361,7 @@ class IndexDownloaderTest {
         try {
             String url = "http://127.0.0.1:" + redirector.getAddress().getPort() + "/index.json";
             IndexDownloader.ResolvedIndex resolved = downloader(null, url).resolve();
-            assertEquals("redirect-followed", Files.readString(resolved.dir().resolve("segments_1")),
+            assertEquals("redirect-followed", readIndexMarker(resolved.dir()),
                     "a loopback->loopback http redirect must be followed");
         } finally {
             redirector.stop(0);
@@ -389,22 +453,11 @@ class IndexDownloaderTest {
         downloader(null, url).resolve();
 
         // Publish a newer version at the same URL
-        Path zip = publishDir.resolve("knowledge-index.zip");
-        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zip))) {
-            zos.putNextEntry(new ZipEntry("knowledge-index/segments_1"));
-            zos.write("new-bytes".getBytes());
-            zos.closeEntry();
-        }
-        String sha = HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(zip)));
-        Files.writeString(publishDir.resolve("index.json"), String.format(
-                "{\"version\":\"2026.07.08\",\"sha256\":\"%s\",\"asset\":\"knowledge-index.zip\",\"embeddingModel\":\"granite-embedding-small-english-r2-q8\"}",
-                sha));
+        publish("2026.07.08", "new-bytes", null);
 
-        IndexDownloader.ResolvedIndex resolved = downloader(null, "file://" + publishDir.resolve("index.json"))
-                .resolve();
+        IndexDownloader.ResolvedIndex resolved = downloader(null, url).resolve();
         assertEquals(cacheDir.resolve("2026.07.08"), resolved.dir());
-        assertEquals("new-bytes", Files.readString(resolved.dir().resolve("segments_1")));
+        assertEquals("new-bytes", readIndexMarker(resolved.dir()));
         assertTrue(Files.isDirectory(cacheDir.resolve("2026.07.01")), "Previous version is retained");
         assertEquals("2026.07.08", Files.readString(cacheDir.resolve("current")).trim());
     }
@@ -429,7 +482,7 @@ class IndexDownloaderTest {
                     "A failed update must immediately serve the previous active index");
             assertEquals("v1", Files.readString(cacheDir.resolve("current")));
             assertEquals(validator, Files.readString(cacheDir.resolve("etag")));
-            assertEquals("old-bytes", Files.readString(first.resolve("segments_1")));
+            assertEquals("old-bytes", readIndexMarker(first));
             assertFalse(Files.exists(cacheDir.resolve("v2")));
             assertNoPartialFiles();
 
@@ -437,7 +490,7 @@ class IndexDownloaderTest {
             http.corruptArchive = false;
             Path recovered = downloader(null, http.url()).resolve().dir();
             assertEquals("\"v1\"", http.ifNoneMatch, "Failed v2 must not suppress the recovery download");
-            assertEquals("new-bytes", Files.readString(recovered.resolve("segments_1")));
+            assertEquals("new-bytes", readIndexMarker(recovered));
             assertEquals("v2", Files.readString(cacheDir.resolve("current")));
             assertEquals(recovered, downloader(null, http.url()).resolve().dir());
             assertEquals("\"v2\"", http.ifNoneMatch);
@@ -475,7 +528,7 @@ class IndexDownloaderTest {
 
             http.manifestStatus = 503;
             assertEquals(previous, downloader(null, http.url()).resolve().dir());
-            assertEquals("old-bytes", Files.readString(previous.resolve("segments_1")));
+            assertEquals("old-bytes", readIndexMarker(previous));
             http.manifestStatus = 200;
             assertEquals(cacheDir.resolve("v2"), downloader(null, http.url()).resolve().dir());
             assertEquals(2, http.downloads.get(), "Recovery reuses the fully downloaded inactive version");
@@ -648,14 +701,14 @@ class IndexDownloaderTest {
             assertEquals(previous, downloader(null, http.url()).resolve().dir());
             assertEquals("v1", Files.readString(cacheDir.resolve("current")));
             assertEquals(validator, Files.readString(cacheDir.resolve("etag")));
-            assertEquals("old-bytes", Files.readString(previous.resolve("segments_1")));
+            assertEquals("old-bytes", readIndexMarker(previous));
             assertEquals(1, http.downloads.get());
             assertFalse(Files.exists(cacheDir.resolve("v2")));
             assertNoPartialFiles();
 
             Files.writeString(manifest, validManifest);
             assertEquals(cacheDir.resolve("v2"), downloader(null, http.url()).resolve().dir());
-            assertEquals("new-bytes", Files.readString(cacheDir.resolve("v2/segments_1")));
+            assertEquals("new-bytes", readIndexMarker(cacheDir.resolve("v2")));
             assertEquals(2, http.downloads.get());
         }
     }
@@ -756,7 +809,7 @@ class IndexDownloaderTest {
 
         assertEquals(cacheDir.resolve("v1"), downloader(null, url).resolve().dir());
         assertNoPartialFiles();
-        assertEquals("index-bytes", Files.readString(cacheDir.resolve("v1/segments_1")));
+        assertEquals("index-bytes", readIndexMarker(cacheDir.resolve("v1")));
     }
 
     @Test
@@ -773,7 +826,7 @@ class IndexDownloaderTest {
         assertFalse(Files.exists(oldStage));
         assertEquals("unrelated directory", Files.readString(unknown));
         assertEquals("unrelated file", Files.readString(unrelatedFile));
-        assertEquals("index-bytes", Files.readString(previous.resolve("segments_1")));
+        assertEquals("index-bytes", readIndexMarker(previous));
     }
 
     @Test
@@ -801,7 +854,7 @@ class IndexDownloaderTest {
         Files.writeString(cacheDir.resolve("etag" + suffix), "partial validator");
         assertEquals(previous, downloader(null, url).resolve().dir());
         assertNoPartialFiles();
-        assertEquals("index-bytes", Files.readString(previous.resolve("segments_1")));
+        assertEquals("index-bytes", readIndexMarker(previous));
     }
 
     @Test
@@ -823,7 +876,7 @@ class IndexDownloaderTest {
         assertFalse(Files.exists(cacheDir.resolve("v2")), "Never leave a partially installed version to reuse");
         assertNoPartialFiles();
         assertEquals(cacheDir.resolve("v2"), downloader(null, url).resolve().dir());
-        assertEquals("new-bytes", Files.readString(cacheDir.resolve("v2/segments_1")));
+        assertEquals("new-bytes", readIndexMarker(cacheDir.resolve("v2")));
     }
 
     @ParameterizedTest
@@ -891,7 +944,7 @@ class IndexDownloaderTest {
                 // A waiting process can reuse the newly activated cache before its owner releases the lock.
                 assertTrue(http.notModified.get() <= 1);
                 assertEquals("v1", Files.readString(cacheDir.resolve("current")));
-                assertEquals("index-bytes", Files.readString(cacheDir.resolve("v1/segments_1")));
+                assertEquals("index-bytes", readIndexMarker(cacheDir.resolve("v1")));
                 assertNoPartialFiles();
             } finally {
                 http.releaseDownload.countDown();
@@ -998,4 +1051,153 @@ class IndexDownloaderTest {
             requests.shutdownNow();
         }
     }
+
+    /**
+     * Regression test for pinned version mismatch (IndexDownloader:299). When a pinned client has cached release A and
+     * encounters a fresh manifest declaring version B, it must reject the update with both versions in the error
+     * message.
+     */
+    @Test
+    void pinnedVersionMismatchReportsBothVersions() throws Exception {
+        // Setup: Publish and cache release A
+        String url = publish("v1.0", "release-a-content", null);
+
+        // Create pinned downloader for version v1.0
+        IndexDownloader pinnedDownloader = new IndexDownloader(new IndexResolverConfig() {
+            @Override
+            public Optional<String> path() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> url() {
+                return Optional.of(url);
+            }
+
+            @Override
+            public String releasesUrl() {
+                return "http://unused.invalid/releases";
+            }
+
+            @Override
+            public Optional<String> version() {
+                return Optional.of("v1.0"); // Pinned to v1.0
+            }
+
+            @Override
+            public String cacheDir() {
+                return cacheDir.toString();
+            }
+
+            @Override
+            public Optional<String> v2CacheDir() {
+                return Optional.empty();
+            }
+
+            @Override
+            public String collectionId() {
+                return "apache-camel";
+            }
+
+            @Override
+            public boolean allowFallback() {
+                return false;
+            }
+        });
+
+        // First resolve - cache v1.0
+        IndexDownloader.ResolvedIndex first = pinnedDownloader.resolve();
+        assertEquals("release-a-content", readIndexMarker(first.dir()));
+
+        // Update manifest to declare version v2.0 (contradicts pin)
+        Path manifestPath = publishDir.resolve("index.json");
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode manifest = (ObjectNode) mapper.readTree(Files.readString(manifestPath));
+        manifest.put("version", "v2.0"); // Manifest now claims v2.0
+        Files.writeString(manifestPath, mapper.writeValueAsString(manifest));
+
+        // Second resolve - pinned to v1.0 but manifest declares v2.0
+        IOException thrown = assertThrows(IOException.class, pinnedDownloader::resolve);
+
+        // Assert both versions appear in the error message
+        String message = thrown.getMessage();
+        assertTrue(message.contains("v1.0"),
+                "Error must mention pinned version v1.0: " + message);
+        assertTrue(message.contains("v2.0"),
+                "Error must mention manifest version v2.0: " + message);
+        assertTrue(message.toLowerCase().contains("mismatch"),
+                "Error must indicate version mismatch: " + message);
+    }
+
+    /**
+     * Regression test for unpinned cache fallback (IndexDownloader:363-397). When an unpinned client has cached release
+     * A and encounters a mislabeled release B (correct checksum but wrong collection ID in the index), it must reject B
+     * and keep serving A.
+     */
+    @Test
+    void unpinnedUpdateRejectionKeepsPreviousCache() throws Exception {
+        // Setup: Publish and cache release v1 for apache-camel
+        String url = publish("v1", "v1-content", null);
+        IndexDownloader downloader = downloader(null, url);
+        IndexDownloader.ResolvedIndex first = downloader.resolve();
+        assertEquals("v1-content", readIndexMarker(first.dir()));
+        Path v1Path = first.dir();
+
+        // Create a mislabeled v2: correct checksum but index declares WRONG collection ID
+        Path v2Source = tmp.resolve("v2-source");
+        createMinimalLuceneIndex(v2Source, "v2-content");
+
+        // Inject collection metadata with WRONG collection ID
+        try (org.apache.lucene.store.FSDirectory directory = org.apache.lucene.store.FSDirectory.open(v2Source);
+             org.apache.lucene.index.IndexWriter writer = new org.apache.lucene.index.IndexWriter(
+                     directory, new org.apache.lucene.index.IndexWriterConfig())) {
+            org.apache.lucene.document.Document metaDoc = new org.apache.lucene.document.Document();
+            metaDoc.add(new org.apache.lucene.document.StringField(
+                    org.apache.camel.kit.knowledge.schema.KnowledgeFields.ID,
+                    org.apache.camel.kit.knowledge.schema.KnowledgeFields.INDEX_META_ID,
+                    org.apache.lucene.document.Field.Store.YES));
+            metaDoc.add(new org.apache.lucene.document.StringField(
+                    org.apache.camel.kit.knowledge.schema.KnowledgeFields.COLLECTION_ID,
+                    "bar-guides", // WRONG - manifest will claim apache-camel
+                    org.apache.lucene.document.Field.Store.YES));
+            writer.addDocument(metaDoc);
+            writer.commit();
+        }
+
+        // Package the mislabeled index
+        Path zipFile = publishDir.resolve("knowledge-index.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipFile))) {
+            try (var files = Files.list(v2Source)) {
+                for (Path file : files.filter(p -> !p.getFileName().toString().equals("write.lock")).toList()) {
+                    zos.putNextEntry(new ZipEntry("knowledge-index/" + file.getFileName().toString()));
+                    Files.copy(file, zos);
+                    zos.closeEntry();
+                }
+            }
+        }
+
+        // Update manifest to point to mislabeled v2 (manifest claims apache-camel, index contains bar-guides)
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        String sha256 = HexFormat.of().formatHex(digest.digest(Files.readAllBytes(zipFile)));
+
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode manifest = mapper.createObjectNode();
+        manifest.put("version", "v2");
+        manifest.put("asset", "knowledge-index.zip");
+        manifest.put("sha256", sha256);
+        manifest.put("collectionId", "apache-camel"); // Manifest claims apache-camel
+        manifest.put("embeddingModel", "granite-embedding-small-english-r2-q8");
+        Files.writeString(publishDir.resolve("index.json"), mapper.writeValueAsString(manifest));
+
+        // Resolve again - should reject mislabeled v2 and keep serving v1
+        IndexDownloader.ResolvedIndex second = downloader.resolve();
+
+        // Verify still using v1, not the mislabeled v2
+        assertEquals(v1Path, second.dir(), "Must keep serving cached v1 after rejecting mislabeled v2");
+        assertEquals("v1-content", readIndexMarker(second.dir()),
+                "Content must still be v1, not v2");
+        assertEquals("v1", Files.readString(cacheDir.resolve("current")),
+                "Current marker must point to v1 (protects offline restart)");
+    }
+
 }

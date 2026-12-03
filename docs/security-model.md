@@ -110,8 +110,8 @@ metadata; Kit configures it for each harness, and it also serves MCP clients tha
   | **F. External MCP servers** — Camel JBang MCP (`camel-jbang-mcp`), Citrus MCP | launched by the harness from the generated config | Network; whatever the server does | **Out** — separately owned (§4.3). Camel-Kit's responsibility ends at the generated configuration: pinned coordinate, named repositories, allowed-tool list. |
   | **G. Generated integration projects** (routes, `pom.xml`, Citrus tests, Maven wrapper, agent configuration) | output of the agent and of Ship | Run wherever the developer runs them | **Out** as running software — Apache Camel's model (§4.3). **In** only for what Camel-Kit's gates *claim* about them (§4.8 P10, §4.9). |
   | **H. Shipped but unsupported** — `examples/` (pointer README), `tools/` (release and mirror scripts), `camel-kit-dispatch/` (not in the Maven reactor), `src/test/**` fixtures, `.idea/`, `camel-kit.gif`, GitHub workflows | n/a | n/a | **Out** (§4.3) |
-  | **K. Knowledge product** — MCP server (`knowledge/mcp`), index acquisition (`IndexDownloader`), bundled embedding model and reranker (`knowledge/embedding`, `knowledge/schema`), the reviewed index (`knowledge/index`, published as `knowledge-index-v1-*` releases) | launched by the harness through `jbang` or run with `java -jar`; `camel_docs_*` tools | stdio by default; HTTPS to the GitHub releases API and release assets (or a configured manifest URL) on the first query; cache under `~/.camel-kit/knowledge-index`; a private temp directory for the ONNX model | **In** — §4.4a |
-  | **K2. Knowledge indexer** (`knowledge/indexer`) — maintainer build tool that produces the index data | `-Prebuild-index` build, `index-release.yml` workflow | git clones from GitHub, Maven Central, Apache JIRA, NVD and CIRCL; writes indexer caches and the index | **In** as the producer of the index; its inputs are trusted upstream Apache sources (§4.3, §4.4a) |
+  | **K. Knowledge product** — MCP server (`knowledge/mcp`), index acquisition (`IndexDownloader`), bundled embedding model and reranker (`knowledge/embedding`, `knowledge/schema`), the reviewed index (`knowledge/index`, published as `knowledge-index-v2-*` releases, with v1 retained for older readers) | launched by the harness through `jbang` or run with `java -jar`; `camel_docs_*` tools | stdio by default; HTTPS to the GitHub releases API and release assets (or a configured manifest URL) on the first query; writable cache under `~/.camel-kit/knowledge-index-v2`; a private temp directory for the ONNX model | **In** — §4.4a |
+  | **K2. Knowledge indexer** (`knowledge/indexer`) — maintainer build tool that produces the index data | `-Prebuild-index` build, `index-release.yml` workflow | git clones from GitHub, Maven Central, Apache JIRA, NVD and CIRCL; writes indexer caches and the index. Custom collections via `GenericDocumentDomain` accept operator-selected GitHub repositories through `collection.sources` property. | **In** as the producer of the index; apache-camel collection inputs are trusted upstream Apache sources (§4.3, §4.4a). Custom collection inputs are operator-selected repositories (§4.10). |
 
 - **What Camel-Kit is not** *(documented — #149, `docs/commands.md` "/camel-ship")*: not a sandbox for the AI agent,
   not a permission system, not a secrets broker, not a daemon, not a release-attestation or signing system, and not a
@@ -232,8 +232,8 @@ trusted")*.
   Maven Central response, or by another local account — never when it requires the developer's own OS account.
 - **K (Knowledge server and index):** in-model if reachable from a tool argument, from a release-list, manifest or
   archive response, from the cache directory contents, or by another local account — never when it requires the
-  developer's own OS account. **K2 (indexer):** its inputs are upstream Apache sources at selected product refs plus camel-website main discovery; a finding needs
-  hostile upstream content (§4.7, out) unless the indexer breaks its own path or process boundary.
+  developer's own OS account. **K2 (indexer):** for the apache-camel collection, its inputs are upstream Apache sources at selected product refs plus camel-website main discovery; for custom collections via `GenericDocumentDomain`, inputs are operator-selected GitHub repositories. A finding needs
+  hostile upstream content (§4.7, out for apache-camel; §4.10 for custom collections) unless the indexer breaks its own path or process boundary.
 - **F, G, H:** out; route to the owning project or to the Apache Camel Security Model.
 
 ---
@@ -255,15 +255,15 @@ Knowledge README, code and executable checks recorded in [V6 evidence](security-
   port *(documented — `knowledge/README.md`, "Running the MCP Server")*. It exposes seven `camel_docs_*` tools
   *(documented — `knowledge/README.md`, "MCP Tools")*.
 - *Index acquisition* (`IndexDownloader`): on the first query the server resolves the index — a local
-  `knowledge.index.path` used in place, else a published `knowledge-index-v1-*` GitHub release (the newest compatible
+  `knowledge.index.path` used in place, else a published v2 or v1 Knowledge index release (the newest compatible
   one, or the exact `knowledge.index.version`) or an explicit `knowledge.index.url` manifest — and caches it under
-  `~/.camel-kit/knowledge-index` *(documented — `knowledge/README.md`, "Index Distribution")*. Remote manifest,
+  `~/.camel-kit/knowledge-index-v2` with the legacy cache as a read-only fallback. In offline mode the upgraded runner consults only local indexes *(documented — `knowledge/README.md`, "Index Distribution")*. Remote manifest,
   discovery and asset URLs — and every redirect target, checked before the hop is issued — must be `https`, or `http`
   to a loopback host only *(documented — `IndexDownloader.requireFetchableUri`; apache/camel-kit#143)*. When
-  resolution fails and no `knowledge.index.version` is pinned, `LuceneSearchService` falls back to a
+  online resolution fails and no `knowledge.index.version` is pinned, `LuceneSearchService` falls back to a
   classpath-bundled index, extracted into a fresh `knowledge-index*` directory under the JVM temporary directory
-  with the JDK's default temporary-directory permissions and removed on orderly shutdown; a pinned client receives
-  the error instead. The monorepo runner bundles no index, so the fallback serves legacy uber-jars that do
+  with the JDK's default temporary-directory permissions and removed on orderly shutdown. Offline and pinned
+  clients report the resolution failure directly. The monorepo runner bundles no index, so the fallback serves legacy uber-jars that do
   *(documented — `knowledge/README.md`, "Index Distribution" step 3; `LuceneSearchService.resolveIndex`; the
   permission and fallback checks are covered by `LuceneFallbackBoundaryTest`; bundling is checked against the packaged runner)*.
 - *Bundled embedding model and reranker* (`knowledge/embedding`): model/tokenizer resources are
@@ -290,8 +290,8 @@ Knowledge README, code and executable checks recorded in [V6 evidence](security-
    `LuceneSearchService`, `KnowledgeMcpServer`)*.
 2. *Release origin → cache.* Discovery reads `https://api.github.com/repos/apache/camel-kit/releases` (at most 10
    pages of 100 releases, each at most 2 MiB, and pagination must stay on the configured endpoint), selects only
-   published non-draft, non-prerelease `knowledge-index-v1-` tags matching `YYYY.MM.DD-HHMMSS`, requires the manifest
-   version to match the tag, format version 1, the bundled embedding model and 384 dimensions, verifies the archive's
+   published non-draft, non-prerelease `knowledge-index-v2-` or `knowledge-index-v1-` tags matching `YYYY.MM.DD-HHMMSS`,
+   prefers v2, checks the manifest timestamp and format against the tag, verifies the bundled embedding model and 384 dimensions, and checks the archive's
    SHA-256 against the manifest before unpacking, confines zip entries to a per-download staging directory, activates
    the version directory atomically (it must be a real directory, never a symbolic link) and keeps the previous working
    version when an update fails; a pinned version never falls back to another *(documented — `knowledge/README.md`,
@@ -320,7 +320,7 @@ agents, custom native libraries or the operator's OS account. See the §4.5 inve
 [V6 evidence](security-verification.md#v6-knowledge) for regression and packaged-process checks.
 
 **Knobs** (also in §4.5a): `knowledge.index.path`; `knowledge.index.url`, which accepts `https` and `file`
-anywhere and `http` only to a loopback host (apache/camel-kit#143); `knowledge.index.version`; `knowledge.index.releases-url`; `knowledge.index.cache-dir`;
+anywhere and `http` only to a loopback host (apache/camel-kit#143); `knowledge.index.version`; `knowledge.index.releases-url`; `knowledge.index.cache-dir`; `knowledge.index.v2-cache-dir`;
 `quarkus.http.host-enabled`, `host` and `port` for SSE; and Kit's pin of the server coordinate
 (`knowledge.mcp.group-id`, `knowledge.mcp.version`) — today the released `0.0.2` under the former
 `io.github.luigidemasi` coordinates, which "keeps its original download URL and does not support the new
@@ -434,7 +434,7 @@ The knobs that move the security envelope:
 | `knowledge.index.path` (`KNOWLEDGE_INDEX_PATH`) | unset | Uses a local index directory in place: no index-acquisition network or index cache; native-library caches still apply *(documented — `knowledge/README.md`)*. | Documented (development, tests, air-gapped use). |
 | `knowledge.index.url` (`KNOWLEDGE_INDEX_URL`) | unset → release discovery | Explicit manifest URL; `https` and `file` are accepted anywhere, `http` only to a loopback host (`localhost`, `127.0.0.0/8`, `::1`) — a plaintext manifest from a remote host is refused before any request, and so is a redirect to one *(documented — `knowledge/README.md`; `IndexDownloader.requireFetchableUri`; apache/camel-kit#143)*. | Documented; an operator-selected origin is trusted input (§4.10). |
 | `knowledge.index.version` (`KNOWLEDGE_INDEX_VERSION`) | unset → newest compatible published index | Exact index pin; never falls back to another version *(documented — `knowledge/README.md`)*. | Documented. |
-| `knowledge.index.releases-url`, `knowledge.index.cache-dir` | `https://api.github.com/repos/apache/camel-kit/releases`, `~/.camel-kit/knowledge-index` | Discovery endpoint and cache location *(documented — `knowledge/README.md`)*. | Documented; operator input. |
+| `knowledge.index.releases-url`, `knowledge.index.cache-dir`, `knowledge.index.v2-cache-dir` | `https://api.github.com/repos/apache/camel-kit/releases`, `~/.camel-kit/knowledge-index`, `~/.camel-kit/knowledge-index-v2` | Discovery endpoint, read-only legacy cache and writable cache *(documented — `knowledge/README.md`)*. | Documented; operator input. |
 | `quarkus.http.host-enabled`, `quarkus.http.host`, `quarkus.http.port` (Knowledge SSE) | disabled: stdio only | Opens an HTTP/SSE listener without authentication on the configured host and port *(documented — `knowledge/README.md`)*. | Documented opt-in; keep on loopback (§4.10). |
 | `knowledge.mcp.group-id`, `knowledge.mcp.version` (Kit's pin of the Knowledge server) | `io.github.luigidemasi`, `0.0.2` | Kit launches the released `0.0.2` server from its former coordinates; that release uses the standalone repository's original download URL and has no discovery or pinning *(documented — `distribution.properties`, `knowledge/README.md`)*. | Documented; moving the pin to `org.apache.camel` is a release decision (§4.12). |
 | `camel.main.profile` and other Camel knobs in generated projects | Camel's | Belong to the generated integration and the umbrella model. | Downstream (§4.10). |
@@ -474,7 +474,7 @@ Per-entry-point trust table. "Caller" is the developer unless stated otherwise.
 | Knowledge `camel_docs_*` tool arguments (`component`, `query`, `version`, `runtime`, `cve_id`, `severity`, `jira_id`, `uri`, `max_results`) | strings and integers from the MCP client | **yes** — model output | Server: query text escaped for Lucene, `max_results` clamped to 25, endpoint URI validated against the bundled catalog only; no argument names a path, URL or command (§4.8 P14) |
 | Knowledge release list, manifest and archive (GitHub releases API and release assets, or a configured manifest URL) | JSON release pages, `index.json`, `knowledge-index.zip` | **yes** — network peer or origin | Server: page and page-count caps, tag pattern, non-draft non-prerelease, manifest version equals tag, format/model/dimension checks, version-name rules, SHA-256 before unpacking, zip entries confined to staging, atomic activation, previous version kept on failure (§4.8 P13). The pinned GitHub origin is trusted (§4.7) |
 | Knowledge configuration (`knowledge.index.*`, `KNOWLEDGE_INDEX_*`, `quarkus.http.*`) and a local `knowledge.index.path` | properties, environment, directory | no — operator | — |
-| Knowledge cache directory (`~/.camel-kit/knowledge-index`) | version directories, `current`, `etag`, staging | same user only | Server: version directories must be real directories; marker and validator rebound on activation; staging cleaned under the update lock (§4.8 P13) |
+| Writable Knowledge cache (`~/.camel-kit/knowledge-index-v2`) | version directories, `current`, `etag`, staging | same user only | Server: version directories must be real directories; marker and validator rebound on activation; staging cleaned under the update lock (§4.8 P13) |
 
 **Knowledge JVM-wide initialization policy.** `OfflineTokenizer` sets `ai.djl.offline=true`,
 `RUST_FLAVOR=cpu` and `ai.djl.util.cuda.fork=false`. If `jna.platform.library.path` is absent,
@@ -733,17 +733,17 @@ violation warrants coordinated disclosure and a CVE; **hardening** means it is f
     configured host and port *(documented — `knowledge/README.md`)*; the default and opt-in transports have packaged-process probes ([V6 evidence](security-verification.md#v6-knowledge)). *Violation:* a listening socket without the opt-in, or on a host other than
     the configured one. *Severity:* security-critical.
 13. **P13 — Knowledge index acquisition integrity.** A local `knowledge.index.path` is used in place without index-acquisition network access.
-    Otherwise the server fetches a published `knowledge-index-v1-*` release (the newest compatible one, or the exact
+    Otherwise the server fetches a published v2 or v1 Knowledge index release (the newest compatible one, or the exact
     pinned version) or the configured manifest with bounded pages and deadlines; the manifest must match the release
-    tag, format version 1, the bundled embedding model and 384 dimensions; the archive's SHA-256 must equal the
+    tag’s timestamp and format (2 or 1), the bundled embedding model and 384 dimensions; the archive's SHA-256 must equal the
     manifest value before unpacking; zip entries are confined to the per-download staging directory; the version
     directory is activated atomically and must be a real directory; a failed update keeps the previous working
     index; a pinned client never falls back to another version *(documented — `knowledge/README.md`, "Index
     Distribution"; `IndexDownloader`)*. Remote manifest, discovery and asset URLs — and every redirect target, checked
     before the hop is issued — must be `https`, or `http` to a loopback host only; the manifest carries the archive's
     hash, so cleartext would let a network adversary rewrite both *(documented — `IndexDownloader.requireFetchableUri`;
-    apache/camel-kit#143)*. An unpinned client whose resolution fails falls back to a classpath-bundled index in a
-    temporary directory; a pinned client does not *(documented — `LuceneSearchService`)*. *Violation:* an archive
+    apache/camel-kit#143)*. An unpinned online client whose resolution fails falls back to a classpath-bundled index in a
+    temporary directory; offline and pinned clients use only the selected local or cached index on failure *(documented — `LuceneSearchService`)*. *Violation:* an archive
     accepted on SHA-256 mismatch; an entry written outside the staging or version directory; a version name outside
     the safe-name rules accepted; a pinned client using another version or the classpath fallback; a manifest from a
     different release tag accepted; a remote fetch or redirect issued over non-loopback `http`; activation of a
@@ -908,7 +908,7 @@ For the **developer** (who is also the route author and the operator of the mach
    *(documented — README)*, so the generated controls match this model's version.
 8. **Run Knowledge as a local stdio server.** Keep the SSE transport disabled or bound to loopback; prefer
    `knowledge.index.path` or a trusted HTTPS mirror in locked-down networks; treat a `file://` manifest, or a loopback
-   `http://` one, as your own trusted input (remote cleartext is refused, apache/camel-kit#143); protect `~/.camel-kit/knowledge-index` like any user cache; pin `knowledge.index.version`
+   `http://` one, as your own trusted input (remote cleartext is refused, apache/camel-kit#143); protect both Knowledge cache directories like any user cache; pin `knowledge.index.version`
    where reproducibility matters (§4.4a).
 
 For **operators of the generated integration**: everything in the Apache Camel Security Model's "Deployment

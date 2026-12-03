@@ -57,4 +57,9 @@ public final class KnowledgeFields {
     // Embedding model the index vectors were built with — checked against the
     // runtime model at MCP startup; mismatch disables the vector leg
     public static final String EMBEDDING_MODEL = "embedding_model";
+
+    // Collection metadata fields (stored in index-level metadata document)
+    public static final String COLLECTION_ID = "collection_id";      // unique collection identifier
+    public static final String COLLECTION_VERSION = "collection_version"; // version or digest of the collection
+    public static final String COLLECTION_SOURCES = "collection_sources";  // JSON array of source repositories/versions
 }

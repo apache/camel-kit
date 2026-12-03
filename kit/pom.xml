@@ -18,8 +18,8 @@
     <properties>
         <ascii-table.version>1.9.0</ascii-table.version>
         <jackson.version>${ship.evidence.jackson-yaml.version}</jackson.version>
-        <jline.version>3.30.6</jline.version>
-        <tamboui.version>0.1.0</tamboui.version>
+        <jline.version>4.7.1</jline.version>
+        <tamboui.version>0.7.0</tamboui.version>
         <tomlj.version>1.1.1</tomlj.version>
         <quarkus.version>3.20.2.2</quarkus.version>
         <quarkus-mcp.version>1.6.1</quarkus-mcp.version>
@@ -31,13 +31,13 @@
              can read that file. Run tools/sync_distribution_mirrors.py after
              changing the source; DistributionVersionMirrorTest prevents drift. -->
         <camel.main.version>4.22.1</camel.main.version>
-        <camel.cli.version>4.24.0-SNAPSHOT</camel.cli.version>
-        <camel.cli.jline.version>4.4.8</camel.cli.jline.version>
+        <camel.cli.version>4.24.0</camel.cli.version>
+        <camel.cli.jline.version>4.7.0</camel.cli.jline.version>
         <aesh.version>3.19.2</aesh.version>
         <ship.evidence.jackson-yaml.version>2.19.2</ship.evidence.jackson-yaml.version>
         <maven.resolver.version>1.9.27</maven.resolver.version>
         <maven.provider.version>3.9.12</maven.provider.version>
-        <maven.jar.plugin.version>3.5.0</maven.jar.plugin.version>
+        <maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
         <maven.shade.plugin.version>3.6.1</maven.shade.plugin.version>
         <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
         <maven.failsafe.plugin.version>3.5.4</maven.failsafe.plugin.version>
@@ -238,7 +238,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-release-plugin</artifactId>
-                <version>3.2.0</version>
+                <version>3.3.1</version>
                 <configuration>
                     <useReleaseProfile>false</useReleaseProfile>
                     <releaseProfiles>release</releaseProfiles>

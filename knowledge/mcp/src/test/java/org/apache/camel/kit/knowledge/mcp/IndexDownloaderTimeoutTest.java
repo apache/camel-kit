@@ -76,7 +76,7 @@ class IndexDownloaderTimeoutTest {
             assertTrue(http.bodyFinished.await(3, TimeUnit.SECONDS));
             assertEquals("v2", Files.readString(cache().resolve("current")));
             assertEquals(validator, Files.readString(cache().resolve("etag")));
-            assertEquals("new-index", Files.readString(cache().resolve("v2/segments_1")));
+            assertEquals("new-index", LuceneTestFixtures.readMarker(cache().resolve("v2")));
             assertNoPartialFiles();
         }
     }
@@ -248,7 +248,22 @@ class IndexDownloaderTimeoutTest {
 
             @Override
             public String cacheDir() {
-                return cache().toString();
+                return cache() + "-legacy";
+            }
+
+            @Override
+            public Optional<String> v2CacheDir() {
+                return Optional.of(cache().toString());
+            }
+
+            @Override
+            public String collectionId() {
+                return "apache-camel";
+            }
+
+            @Override
+            public boolean allowFallback() {
+                return false;
             }
         };
     }
@@ -257,9 +272,9 @@ class IndexDownloaderTimeoutTest {
         return tmp.resolve("cache");
     }
 
-    private void seedCache() throws IOException {
-        Files.createDirectories(cache().resolve("v1"));
-        Files.writeString(cache().resolve("v1/segments_1"), "old-index");
+    private void seedCache() throws Exception {
+        Path v1Dir = cache().resolve("v1");
+        LuceneTestFixtures.createMinimalIndex(v1Dir, "old-index");
         Files.writeString(cache().resolve("current"), "v1");
         Files.writeString(cache().resolve("etag"), "original-validator");
     }
@@ -307,11 +322,23 @@ class IndexDownloaderTimeoutTest {
         volatile boolean stall = true;
 
         HttpFixture(boolean stallManifest) throws Exception {
+            // Create a real Lucene index for the fixture
+            Path indexSource = Files.createTempDirectory(tmp, "index-source-");
+            LuceneTestFixtures.createMinimalIndex(indexSource, "new-index");
+
+            // Package the index into a zip
             ByteArrayOutputStream encoded = new ByteArrayOutputStream();
             try (ZipOutputStream zip = new ZipOutputStream(encoded)) {
-                zip.putNextEntry(new ZipEntry("knowledge-index/segments_1"));
-                zip.write("new-index".getBytes(StandardCharsets.UTF_8));
-                zip.closeEntry();
+                java.nio.file.Files.walk(indexSource).filter(Files::isRegularFile).forEach(file -> {
+                    try {
+                        String relativePath = indexSource.relativize(file).toString();
+                        zip.putNextEntry(new ZipEntry("knowledge-index/" + relativePath));
+                        Files.copy(file, zip);
+                        zip.closeEntry();
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                });
             }
             byte[] archive = encoded.toByteArray();
             byte[] manifest = new ObjectMapper().createObjectNode()

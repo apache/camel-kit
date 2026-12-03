@@ -60,6 +60,9 @@ class KnowledgeInputBoundaryTest {
         service = new LuceneSearchService();
         DirectoryReader reader = DirectoryReader.open(directory);
         // Install the real Lucene fixture without invoking unrelated ONNX/native startup.
+        IndexResolverConfig mockConfig = mockConfig();
+        setField(service, "config", mockConfig);
+        setField(service, "collectionId", mockConfig.collectionId());
         setField(service, "reader", reader);
         setField(service, "searcher", new IndexSearcher(reader));
         server = new KnowledgeMcpServer();
@@ -181,6 +184,50 @@ class KnowledgeInputBoundaryTest {
         assertFalse(json.has("error"), response);
         assertTrue(json.path("results").isArray(), response);
         return json.path("results");
+    }
+
+    private static IndexResolverConfig mockConfig() {
+        return new IndexResolverConfig() {
+            @Override
+            public java.util.Optional<String> path() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public java.util.Optional<String> url() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public String releasesUrl() {
+                return "http://unused.invalid/releases";
+            }
+
+            @Override
+            public java.util.Optional<String> version() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public String cacheDir() {
+                return "/tmp/unused-cache";
+            }
+
+            @Override
+            public java.util.Optional<String> v2CacheDir() {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public String collectionId() {
+                return "apache-camel";
+            }
+
+            @Override
+            public boolean allowFallback() {
+                return false;
+            }
+        };
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

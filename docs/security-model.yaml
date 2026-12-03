@@ -13,7 +13,7 @@ products:
     path: knowledge/
     version: 0.0.3-SNAPSHOT
     latest_release: 0.0.2 (published under the former io.github.luigidemasi coordinates)
-    index_release_channel: knowledge-index-v1-YYYY.MM.DD-HHMMSS
+    index_release_channel: knowledge-index-v2-YYYY.MM.DD-HHMMSS
 kit_source_baseline_commit: 2863e915
 knowledge_source_baseline_commit: 2863e915
 repository_layout_commit: 9c8173cb
@@ -101,7 +101,7 @@ component_families:
     in_model: false
   - id: K
     name: Knowledge product - MCP server, index acquisition, bundled embedding model, published index
-    paths: [knowledge/mcp, knowledge/embedding, knowledge/schema, knowledge/index, "knowledge-index-v1-* releases"]
+    paths: [knowledge/mcp, knowledge/embedding, knowledge/schema, knowledge/index, "knowledge-index-v2-* and legacy v1 releases"]
     entry_points: [camel_docs_search, camel_docs_component_info, camel_docs_cve_search, camel_docs_release_info, camel_docs_jira_lookup, camel_docs_validate_endpoint, camel_docs_index_info]
     in_model: true
     section: "4.4a"
@@ -112,7 +112,7 @@ component_families:
     entry_points: [-Prebuild-index build, index-release.yml workflow]
     in_model: true
     section: "4.4a"
-    reachability: Its inputs are selected upstream Apache product refs plus camel-website main discovery, trusted; a finding needs hostile upstream content (adversary not in scope) unless the indexer breaks its own path or process boundary.
+    reachability: apache-camel collection inputs are selected upstream Apache product refs plus camel-website main discovery, trusted. Custom collections via GenericDocumentDomain accept operator-selected GitHub repositories through collection.sources property; a finding needs hostile upstream content (adversary not in scope) unless the indexer breaks its own path or process boundary.
 
 processes_inventory_status: Source-audited per-process inventory with concrete implementation references and configuration-scoped runtime evidence in security-verification.md V4; no human sign-off implied.
 
@@ -202,12 +202,12 @@ entry_points:
   - entry: Knowledge release list, manifest and archive (GitHub releases API, release assets, or a configured manifest URL)
     input: JSON release pages, index.json manifest, knowledge-index.zip
     attacker_controllable: network-peer-or-origin
-    server_enforces: [release pages <= 2 MiB and <= 10 pages, tag pattern knowledge-index-v1-YYYY.MM.DD-HHMMSS, drafts and prereleases ignored, pagination must stay on the configured endpoint, manifest version must match the tag, format version 1 and embedding model and 384 dimensions checked, version name safety rules, SHA-256 of the archive compared with the manifest before unpacking, zip entries confined to the version staging directory, atomic activation, failed update keeps the previous version]
+    server_enforces: [release pages <= 2 MiB and <= 10 pages, timestamped knowledge-index-v2- or knowledge-index-v1- tags with v2 preferred, drafts and prereleases ignored, pagination must stay on the configured endpoint, manifest version must match the tag, tag format and embedding model and 384 dimensions checked, version name safety rules, SHA-256 of the archive compared with the manifest before unpacking, zip entries confined to the version staging directory, atomic activation, failed update keeps the previous version]
     note: Trusted pinned origin (GitHub release of apache/camel-kit); a configured knowledge.index.url may use https or file anywhere and http only to a loopback host; every redirect target is validated before the hop (#143).
-  - entry: Knowledge configuration (knowledge.index.path/url/version/releases-url/cache-dir, KNOWLEDGE_INDEX_* environment, quarkus.http.*)
+  - entry: Knowledge configuration (knowledge.index.path/url/version/releases-url/cache-dir/v2-cache-dir, KNOWLEDGE_INDEX_* environment, quarkus.http.*)
     attacker_controllable: false
     trust: operator
-  - entry: Knowledge cache directory (~/.camel-kit/knowledge-index)
+  - entry: Writable Knowledge cache directory (~/.camel-kit/knowledge-index-v2)
     attacker_controllable: same-user-only
     server_enforces: [version directories must be real directories (no symlinks), current marker and etag validator rebound on each activation, staging cleanup under the update lock]
 
@@ -293,8 +293,8 @@ configuration_variants:
     effect: Exact index pin; never falls back to another version.
     security_relevant: true
     stance: documented
-  - knob: knowledge.index.releases-url, knowledge.index.cache-dir
-    default: https://api.github.com/repos/apache/camel-kit/releases, ~/.camel-kit/knowledge-index
+  - knob: knowledge.index.releases-url, knowledge.index.cache-dir, knowledge.index.v2-cache-dir
+    default: https://api.github.com/repos/apache/camel-kit/releases, ~/.camel-kit/knowledge-index (legacy read-only fallback), ~/.camel-kit/knowledge-index-v2 (writable)
     security_relevant: true
     stance: documented; operator input
   - knob: quarkus.http.host-enabled / quarkus.http.host / quarkus.http.port (Knowledge SSE transport)
@@ -365,7 +365,7 @@ claimed_properties:
     severity: security-critical
     provenance: "application.properties and knowledge/README.md; packaged stdio and explicit loopback SSE probe recorded in security-verification.md V6. HTTP/SSE has no built-in authentication; configure bind host explicitly."
   - id: P13
-    property: Knowledge index acquisition integrity - a local knowledge.index.path is used in place without index-acquisition network; otherwise a published knowledge-index-v1-* release (newest compatible, or the exact pinned version) or an explicitly configured manifest is fetched with bounded pages and deadlines, the manifest must match the release tag, format version 1, the bundled embedding model and 384 dimensions, the archive SHA-256 must equal the manifest value before unpacking, zip entries are confined to the per-download staging directory, the version directory is activated atomically and must be a real directory, a failed update keeps the previous working index, and a pinned client never falls back to another version. Remote manifest, discovery and asset URLs, and every redirect target checked before the hop, must be https, or http to a loopback host only (#143). An unpinned client whose resolution fails falls back to a classpath-bundled index extracted into a temporary knowledge-index* directory that is removed on orderly shutdown; a pinned client does not.
+    property: Knowledge index acquisition integrity - a local knowledge.index.path is used in place without index-acquisition network; offline mode checks only matching local caches; otherwise a published v2 or v1 Knowledge index release (newest compatible, or the exact pinned version) or an explicitly configured manifest is fetched with bounded pages and deadlines, the manifest must match the release timestamp and channel format, the bundled embedding model and 384 dimensions, the archive SHA-256 must equal the manifest value before unpacking, zip entries are confined to the per-download staging directory, the version directory is activated atomically and must be a real directory, a failed update keeps the previous working index, and a pinned client never falls back to another version. Remote manifest, discovery and asset URLs, and every redirect target checked before the hop, must be https, or http to a loopback host only (#143). An unpinned online client whose resolution fails falls back to a classpath-bundled index extracted into a temporary knowledge-index* directory that is removed on orderly shutdown; offline and pinned clients skip this fallback.
     violation_symptom: An archive accepted on SHA-256 mismatch; an entry written outside the staging or version directory; a version name outside the safe-name rules accepted; a pinned client using another version or the classpath fallback; a manifest from a different release tag accepted; a remote fetch or redirect issued over non-loopback http; activation of a partially unpacked version.
     severity: security-critical (integrity and path escape)
     provenance: documented (knowledge/README.md "Index Distribution", IndexDownloader, LuceneSearchService, apache/camel-kit#143)

@@ -47,6 +47,50 @@ public class IndexBuilder {
     }
 
     /**
+     * Build the Lucene index at the given path from the provided domains with collection metadata.
+     *
+     * @param  indexPath         directory where the Lucene index will be written
+     * @param  domains           list of domains to index
+     * @param  collectionId      unique identifier for this collection
+     * @param  collectionVersion version or digest of this collection
+     * @param  collectionSources JSON array of source repositories/versions
+     * @return                   total number of documents indexed
+     */
+    public int buildWithCollectionMeta(
+            Path indexPath, List<DocumentDomain> domains,
+            String collectionId, String collectionVersion, String collectionSources)
+            throws IOException, InterruptedException {
+        int totalDocs = 0;
+
+        // CREATE (not the default CREATE_OR_APPEND): rebuilding into an existing directory must
+        // replace the index, not silently append duplicate documents
+        IndexWriterConfig config = new IndexWriterConfig(new StandardAnalyzer());
+        config.setOpenMode(IndexWriterConfig.OpenMode.CREATE);
+
+        try (Directory dir = FSDirectory.open(indexPath);
+             IndexWriter writer = new IndexWriter(dir, config)) {
+
+            // Stamp the index metadata with embedding model and collection information
+            if (embeddingProvider != null) {
+                writer.addDocument(KnowledgeDocument.indexMeta(
+                        embeddingProvider.modelId(), collectionId, collectionVersion, collectionSources));
+            } else {
+                // No embedding provider, still record collection metadata
+                writer.addDocument(KnowledgeDocument.indexMeta(
+                        "none", collectionId, collectionVersion, collectionSources));
+            }
+
+            totalDocs = indexDomains(writer, domains);
+
+            writer.commit();
+        }
+
+        LOG.info("Index built: {} total documents for collection '{}' version '{}'",
+                totalDocs, collectionId, collectionVersion);
+        return totalDocs;
+    }
+
+    /**
      * Build the Lucene index at the given path from the provided domains.
      *
      * @param  indexPath directory where the Lucene index will be written
@@ -69,112 +113,124 @@ public class IndexBuilder {
                 writer.addDocument(KnowledgeDocument.indexMeta(embeddingProvider.modelId()));
             }
 
-            for (DocumentDomain domain : domains) {
-                DomainMetadata meta = domain.metadata();
-                LOG.info("Building chunks for domain: {}...", meta.domainId());
-                String metaJson = serializeMeta(meta);
-                List<DocumentChunk> chunks = domain.buildChunks();
-                LOG.info("{}: {} chunks ready, indexing...", meta.domainId(), chunks.size());
-
-                int embeddedCount = 0;
-                int cacheHits = 0;
-                int chunkCount = 0;
-                int totalChunks = chunks.size();
-                long startTime = System.currentTimeMillis();
-                boolean metaWritten = false;
-                for (DocumentChunk chunk : chunks) {
-                    KnowledgeDocument doc = new KnowledgeDocument(chunk.id(), meta.domainId())
-                            .source(chunk.source())
-                            .docType(chunk.docType())
-                            .sectionTitle(chunk.sectionTitle())
-                            .content(chunk.content());
-
-                    if (chunk.sourceVersion() != null) {
-                        doc.sourceVersion(chunk.sourceVersion());
-                    }
-                    if (chunk.targetVersion() != null) {
-                        doc.targetVersion(chunk.targetVersion());
-                    }
-                    if (chunk.component() != null) {
-                        doc.component(chunk.component());
-                    }
-
-                    // Runtime (multi-valued)
-                    if (chunk.runtimes() != null) {
-                        for (String runtime : chunk.runtimes()) {
-                            doc.runtime(runtime);
-                        }
-                    }
-
-                    // JIRA IDs (multi-valued)
-                    if (chunk.jiraIds() != null) {
-                        for (String jiraId : chunk.jiraIds()) {
-                            doc.jiraId(jiraId);
-                        }
-                    }
-
-                    // Errata-specific structured fields
-                    if (chunk.erratumId() != null) {
-                        doc.erratumId(chunk.erratumId());
-                    }
-                    if (chunk.advisoryType() != null) {
-                        doc.advisoryType(chunk.advisoryType());
-                    }
-                    if (chunk.severity() != null) {
-                        doc.severity(chunk.severity());
-                    }
-                    if (chunk.cveIds() != null) {
-                        for (String cveId : chunk.cveIds()) {
-                            doc.cveId(cveId);
-                        }
-                    }
-                    if (chunk.fixedInVersions() != null) {
-                        for (String ver : chunk.fixedInVersions()) {
-                            doc.fixedInVersion(ver);
-                        }
-                    }
-
-                    // Generate embedding if provider is available (cache first — re-embedding the
-                    // whole corpus takes hours; incremental rebuilds only embed changed chunks)
-                    if (embeddingProvider != null) {
-                        String textToEmbed = chunk.sectionTitle() + " " + chunk.content();
-                        float[] vector = embeddingCache != null ? embeddingCache.get(textToEmbed) : null;
-                        if (vector != null) {
-                            cacheHits++;
-                        } else {
-                            vector = embeddingProvider.embed(textToEmbed);
-                            if (embeddingCache != null) {
-                                embeddingCache.put(textToEmbed, vector);
-                            }
-                        }
-                        doc.embedding(vector);
-                        embeddedCount++;
-                    }
-
-                    // Store domain metadata on the first document only
-                    if (!metaWritten) {
-                        doc.domainMeta(metaJson);
-                        metaWritten = true;
-                    }
-
-                    writer.addDocument(doc.build());
-                    totalDocs++;
-                    chunkCount++;
-                    if (chunkCount % 500 == 0 || chunkCount == totalChunks) {
-                        long elapsed = (System.currentTimeMillis() - startTime) / 1000;
-                        LOG.info("  Indexing progress: {}/{} chunks ({} embedded, {}s elapsed)",
-                                chunkCount, totalChunks, embeddedCount, elapsed);
-                    }
-                }
-
-                LOG.info("  Domain '{}': {} chunks indexed, {} embedded ({} from cache)",
-                        meta.domainId(), chunks.size(), embeddedCount, cacheHits);
-            }
+            totalDocs = indexDomains(writer, domains);
 
             writer.commit();
         }
 
         LOG.info("Index built: {} total documents", totalDocs);
+        return totalDocs;
+    }
+
+    /**
+     * Index all domains into the given writer. Shared logic between build() and buildWithCollectionMeta().
+     */
+    private int indexDomains(IndexWriter writer, List<DocumentDomain> domains)
+            throws IOException, InterruptedException {
+        int totalDocs = 0;
+
+        for (DocumentDomain domain : domains) {
+            DomainMetadata meta = domain.metadata();
+            LOG.info("Building chunks for domain: {}...", meta.domainId());
+            String metaJson = serializeMeta(meta);
+            List<DocumentChunk> chunks = domain.buildChunks();
+            LOG.info("{}: {} chunks ready, indexing...", meta.domainId(), chunks.size());
+
+            int embeddedCount = 0;
+            int cacheHits = 0;
+            int chunkCount = 0;
+            int totalChunks = chunks.size();
+            long startTime = System.currentTimeMillis();
+            boolean metaWritten = false;
+            for (DocumentChunk chunk : chunks) {
+                KnowledgeDocument doc = new KnowledgeDocument(chunk.id(), meta.domainId())
+                        .source(chunk.source())
+                        .docType(chunk.docType())
+                        .sectionTitle(chunk.sectionTitle())
+                        .content(chunk.content());
+
+                if (chunk.sourceVersion() != null) {
+                    doc.sourceVersion(chunk.sourceVersion());
+                }
+                if (chunk.targetVersion() != null) {
+                    doc.targetVersion(chunk.targetVersion());
+                }
+                if (chunk.component() != null) {
+                    doc.component(chunk.component());
+                }
+
+                // Runtime (multi-valued)
+                if (chunk.runtimes() != null) {
+                    for (String runtime : chunk.runtimes()) {
+                        doc.runtime(runtime);
+                    }
+                }
+
+                // JIRA IDs (multi-valued)
+                if (chunk.jiraIds() != null) {
+                    for (String jiraId : chunk.jiraIds()) {
+                        doc.jiraId(jiraId);
+                    }
+                }
+
+                // Errata-specific structured fields
+                if (chunk.erratumId() != null) {
+                    doc.erratumId(chunk.erratumId());
+                }
+                if (chunk.advisoryType() != null) {
+                    doc.advisoryType(chunk.advisoryType());
+                }
+                if (chunk.severity() != null) {
+                    doc.severity(chunk.severity());
+                }
+                if (chunk.cveIds() != null) {
+                    for (String cveId : chunk.cveIds()) {
+                        doc.cveId(cveId);
+                    }
+                }
+                if (chunk.fixedInVersions() != null) {
+                    for (String ver : chunk.fixedInVersions()) {
+                        doc.fixedInVersion(ver);
+                    }
+                }
+
+                // Generate embedding if provider is available (cache first — re-embedding the
+                // whole corpus takes hours; incremental rebuilds only embed changed chunks)
+                if (embeddingProvider != null) {
+                    String textToEmbed = chunk.sectionTitle() + " " + chunk.content();
+                    float[] vector = embeddingCache != null ? embeddingCache.get(textToEmbed) : null;
+                    if (vector != null) {
+                        cacheHits++;
+                    } else {
+                        vector = embeddingProvider.embed(textToEmbed);
+                        if (embeddingCache != null) {
+                            embeddingCache.put(textToEmbed, vector);
+                        }
+                    }
+                    doc.embedding(vector);
+                    embeddedCount++;
+                }
+
+                // Store domain metadata on the first document only
+                if (!metaWritten) {
+                    doc.domainMeta(metaJson);
+                    metaWritten = true;
+                }
+
+                writer.addDocument(doc.build());
+                totalDocs++;
+                chunkCount++;
+                if (chunkCount % 500 == 0 || chunkCount == totalChunks) {
+                    long elapsed = (System.currentTimeMillis() - startTime) / 1000;
+                    LOG.info("  Indexing progress: {}/{} chunks ({} embedded, {}s elapsed)",
+                            chunkCount, totalChunks, embeddedCount, elapsed);
+                }
+            }
+
+            LOG.info("  Domain '{}': {} chunks indexed, {} embedded ({} from cache)",
+                    meta.domainId(), chunks.size(), embeddedCount, cacheHits);
+        }
+
         return totalDocs;
     }
 

@@ -56,6 +56,22 @@ in place of the quoted Unix path.
 "/path to Camel/bin/camel.sh" kit init orders --ai qwen --camel-cli=launcher --with-citrus-mcp
 ----
 
+Both the Aesh-based Camel JBang host and Camel Launcher install the same development plugin GAV.
+Its fat JAR contains the selected skill catalog, guides, parser classes and graph adapters. The Camel CLI host
+supplies Aesh and JLine. On a machine without JBang, use the Launcher script above and a full JDK.
+In a workspace initialized by the plugin, verify the installed Mule parser against a Mule source directory:
+
+[source,bash]
+----
+cd /path/to/mule-project
+camel kit graph generate --require-parser mule-xml
+camel kit graph find --type mule:flow --graph-file .camel-kit/project-graph.json
+----
+
+With Launcher, replace `camel` with its distribution script in both commands. The second command lists the
+flows the parser recognized. A missing required parser fails generation and names its provider ID.
+Check the installed plugin GAV and the pack selection if you see that diagnostic.
+
 Doctor warns about a runtime version mismatch during planning. Once the workspace contains a Main project, a mismatch fails the check. Before running Doctor on a Main project, set `CAMEL_KIT_LAUNCHER` to the executable that matches the project Camel version.
 Camel 4.22.1 and the development Kit plugin use different plugin APIs. If you use both under one account,
 keep the 4.24 Kit host in your regular Java home and isolate the 4.22.1 runtime's plugin registry.
@@ -192,10 +208,8 @@ release coordinates; this page is updated with it.
 [[cli-host]]
 == Development CLI host compatibility
 
-The development CLI uses Aesh in both entry points. The plugin requires the Aesh-based Camel 4.24.0 line;
-the current build is tested against `{camel-cli-version}`. This host requires Java 21 or later. Use that development host for source/snapshot testing.
-Kit release validation rejects a snapshot `camel.cli.version`; a released Camel 4.24.0 host must be verified before releasing this Kit version. Older Picocli-based hosts cannot
-load the new plugin. These requirements do not change the released {camel-kit-version} plugin.
+The development CLI uses Aesh in both entry points. To test a source build or Kit snapshot,
+use Camel CLI `{camel-cli-version}` with Java 21 or later. Older Picocli-based hosts cannot load the new plugin. These requirements do not change the released {camel-kit-version} plugin.
 
 The standalone `camel-kit` launcher and source-built Knowledge also require Java 21 or later.
 Standalone Kit supplies its own parser and does not require a Camel host to parse commands.

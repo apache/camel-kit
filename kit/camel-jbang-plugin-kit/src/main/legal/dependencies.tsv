@@ -1,0 +1,18 @@
+# Maven coordinate	Reviewed version (* checks POM licensing)	License or section of the binary LICENSE
+com.ethlo.time:itu	*	Apache-2.0
+com.github.freva:ascii-table	1.9.0	ascii-table {version}
+com.github.javaparser:javaparser-core	*	Apache-2.0 | GNU Lesser General Public License <http://www.gnu.org/licenses/lgpl-3.0.html>
+com.networknt:json-schema-validator	*	Apache-2.0
+dev.tamboui:tamboui-annotations	0.7.0	TamboUI {version}
+dev.tamboui:tamboui-core	0.7.0	TamboUI {version}
+dev.tamboui:tamboui-image	0.7.0	TamboUI {version}
+dev.tamboui:tamboui-jline3-backend	0.7.0	TamboUI {version}
+dev.tamboui:tamboui-tui	0.7.0	TamboUI {version}
+dev.tamboui:tamboui-widgets	0.7.0	TamboUI {version}
+io.smallrye.common:smallrye-common-annotation	*	Apache-2.0
+io.smallrye.reactive:mutiny	*	Apache-2.0
+org.antlr:antlr4-runtime	4.11.1	ANTLR 4 runtime {version}
+org.jboss.logging:jboss-logging	*	Apache-2.0
+org.jctools:jctools-core	*	Apache-2.0
+org.tomlj:tomlj	*	Apache-2.0
+org.yaml:snakeyaml	*	Apache-2.0

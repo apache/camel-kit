@@ -4,7 +4,7 @@
 
 Apache Camel Kit is developed and released under the Apache Camel umbrella. The repository contains two
 independently released products, **Kit** (`kit/`) and **Knowledge** (`knowledge/`), plus the published Knowledge
-**index** releases (`knowledge-index-v1-*`). Security fixes land on `main` and ship in the next applicable product
+**index** releases (`knowledge-index-v2-*` and legacy `knowledge-index-v1-*`). Security fixes land on `main` and ship in the next applicable product
 release; only the latest release line of each product is supported. See the
 [Kit release channels](kit/README.md#release-channels), the
 [Knowledge README](knowledge/README.md#running-the-mcp-server) and the

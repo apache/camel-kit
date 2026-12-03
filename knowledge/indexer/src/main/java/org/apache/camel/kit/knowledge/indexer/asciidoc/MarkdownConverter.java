@@ -20,7 +20,7 @@ import org.asciidoctor.converter.StringConverter;
  * asciidoctor.javaConverterRegistry().register(MarkdownConverter.class);
  * String md = asciidoctor.convert(adoc, Options.builder()
  *         .backend("markdown")
- *         .headerFooter(false)
+ *         .standalone(false)
  *         .build());
  * }</pre>
  */

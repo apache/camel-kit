@@ -28,10 +28,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@v7.0.1
 
       - name: Set up JDK ${{ matrix.java }}
-        uses: actions/setup-java@v5.2.0
+        uses: actions/setup-java@v6.3.0
         with:
           java-version: ${{ matrix.java }}
           distribution: 'temurin'
@@ -46,12 +46,46 @@ jobs:
       - name: Build and certify Ship payloads
         run: ./mvnw -B -V -Plinux-ship-certification -Dformat.skip=true -Deval.requireVectors=true clean install
 
+      - name: Check licenses in the packaged artifacts
+        run: python3 tools/verify_bundle_licenses.py
+
+      - name: Resolve and exercise the installed Kit plugin
+        run: python3 tools/verify_installed_plugin.py
+
+      - name: Install the plugin through both Camel hosts and query the catalog
+        if: matrix.java == '21'
+        run: |
+          set -euo pipefail
+          host_version=$(sed -n 's/^camel.cli.version=//p' distribution.properties)
+          kit_version=$(./mvnw -q -f kit/pom.xml -N help:evaluate -Dexpression=project.version -DforceStdout)
+          ./mvnw -B -N dependency:copy -Dmdep.useBaseVersion=true -Dartifact="org.apache.camel:camel-launcher:$host_version:zip:bin" -DoutputDirectory="$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/camel-launcher-$host_version-bin.zip" -d "$RUNNER_TEMP/kit-host"
+          launcher="$RUNNER_TEMP/kit-host/camel-launcher-$host_version/bin/camel.sh"
+          chmod +x "$launcher"
+          common=(--plugin "org.apache.camel:camel-jbang-plugin-kit:$kit_version" --maven-repository "$HOME/.m2/repository")
+          PATH="$JAVA_HOME/bin:/usr/bin:/bin" python3 tools/verify_camel_launcher.py --launcher "$launcher" \
+            "${common[@]}" --work-dir "$RUNNER_TEMP/kit-launcher" --knowledge-index "$PWD/knowledge/mcp/src/test/resources/lucene-9.12.1"
+
+          # Use the same JBang distribution as the published snapshot smoke test.
+          container=$(docker create docker.io/jbangdev/jbang-action:0.139.3@sha256:f5d2d51955d4b6c8ed005b880e6b5f48f0322585298d7e3c146f8241e2d44b01)
+          docker cp "$container:/jbang/bin" "$RUNNER_TEMP/jbang-bin"
+          docker rm "$container"
+          export PATH="$RUNNER_TEMP/jbang-bin:$PATH" KIT_HOST_VERSION="$host_version"
+          cat > "$RUNNER_TEMP/jbang-bin/camel" <<'EOF'
+          #!/bin/sh
+          exec jbang run --repos maven-central=https://repo.maven.apache.org/maven2/,apache-snapshots=https://repository.apache.org/snapshots --main main.CamelJBang "org.apache.camel:camel-jbang-main:$KIT_HOST_VERSION" "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/jbang-bin/camel"
+          python3 tools/verify_camel_launcher.py --jbang-host "$RUNNER_TEMP/jbang-bin/camel" \
+            "${common[@]}" --work-dir "$RUNNER_TEMP/kit-jbang"
+
       - name: Upload build artifacts
         if: success() && matrix.java == '21'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: build-artifacts-java${{ matrix.java }}-${{ github.sha }}
           path: |
+            kit/camel-jbang-plugin-kit/target/camel-jbang-plugin-kit-*.jar
             kit/camel-kit-main/target/*.jar
             kit/camel-kit-core/target/*.jar
             knowledge/mcp/target/*-runner.jar
@@ -59,7 +93,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-results-java${{ matrix.java }}-${{ github.sha }}
           path: |
@@ -76,8 +110,8 @@ jobs:
         os: [macos-latest, windows-latest]
         java: [21, 25]
     steps:
-      - uses: actions/checkout@v6.0.2
-      - uses: actions/setup-java@v5.2.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
         with:
           java-version: ${{ matrix.java }}
           distribution: temurin
@@ -89,7 +123,7 @@ jobs:
           ./mvnw -B -pl kit/camel-kit-core,kit/camel-jbang-plugin-kit test -Dgroups=cli-compat -DfailIfNoTests=true
       - name: Upload CLI compatibility results
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: cli-results-${{ matrix.os }}-java${{ matrix.java }}-${{ github.sha }}
           path: '**/target/surefire-reports/*.xml'

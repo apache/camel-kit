@@ -1,0 +1,82 @@
+# Maven coordinate	Reviewed version (* checks POM licensing)	License or section of the binary LICENSE
+ai.djl.huggingface:tokenizers	0.40.0	DJL {version}
+ai.djl:api	0.40.0	DJL {version}
+com.aayushatharva.brotli4j:brotli4j	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-linux-aarch64	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-linux-armv7	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-linux-ppc64le	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-linux-riscv64	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-linux-s390x	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-linux-x86_64	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-osx-aarch64	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-osx-x86_64	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-windows-aarch64	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:native-windows-x86_64	1.16.0	Google Brotli in Brotli4j {version}
+com.aayushatharva.brotli4j:service	1.16.0	Google Brotli in Brotli4j {version}
+com.github.victools:jsonschema-generator	*	Apache-2.0
+com.google.code.gson:gson	*	Apache-2.0
+com.google.errorprone:error_prone_annotations	*	Apache-2.0
+com.microsoft.onnxruntime:onnxruntime	1.19.0	ONNX Runtime {version}
+io.netty:netty-buffer	4.1.132.Final	Netty {version}
+io.netty:netty-codec	4.1.132.Final	Netty {version}
+io.netty:netty-codec-dns	4.1.132.Final	Netty {version}
+io.netty:netty-codec-haproxy	4.1.132.Final	Netty {version}
+io.netty:netty-codec-http	4.1.132.Final	Netty {version}
+io.netty:netty-codec-http2	4.1.132.Final	Netty {version}
+io.netty:netty-codec-socks	4.1.132.Final	Netty {version}
+io.netty:netty-common	4.1.132.Final	Netty {version}
+io.netty:netty-handler	4.1.132.Final	Netty {version}
+io.netty:netty-handler-proxy	4.1.132.Final	Netty {version}
+io.netty:netty-resolver	4.1.132.Final	Netty {version}
+io.netty:netty-resolver-dns	4.1.132.Final	Netty {version}
+io.netty:netty-transport	4.1.132.Final	Netty {version}
+io.netty:netty-transport-native-unix-common	4.1.132.Final	Netty {version}
+io.quarkiverse.mcp:quarkus-mcp-server-core	*	Apache-2.0
+io.quarkiverse.mcp:quarkus-mcp-server-http	*	Apache-2.0
+io.quarkiverse.mcp:quarkus-mcp-server-sse-client	*	Apache-2.0
+io.quarkiverse.mcp:quarkus-mcp-server-stdio	*	Apache-2.0
+io.quarkus.security:quarkus-security	*	Apache-2.0
+io.quarkus:quarkus-fs-util	*	Apache-2.0
+io.smallrye.certs:smallrye-private-key-pem-parser	*	Apache-2.0
+io.smallrye.common:smallrye-common-annotation	*	Apache-2.0
+io.smallrye.common:smallrye-common-classloader	*	Apache-2.0
+io.smallrye.common:smallrye-common-constraint	*	Apache-2.0
+io.smallrye.common:smallrye-common-cpu	*	Apache-2.0
+io.smallrye.common:smallrye-common-expression	*	Apache-2.0
+io.smallrye.common:smallrye-common-function	*	Apache-2.0
+io.smallrye.common:smallrye-common-io	*	Apache-2.0
+io.smallrye.common:smallrye-common-net	*	Apache-2.0
+io.smallrye.common:smallrye-common-os	*	Apache-2.0
+io.smallrye.common:smallrye-common-ref	*	Apache-2.0
+io.smallrye.common:smallrye-common-vertx-context	*	Apache-2.0
+io.smallrye.config:smallrye-config	*	Apache-2.0
+io.smallrye.config:smallrye-config-common	*	Apache-2.0
+io.smallrye.config:smallrye-config-core	*	Apache-2.0
+io.smallrye.reactive:mutiny	*	Apache-2.0
+io.smallrye.reactive:mutiny-smallrye-context-propagation	*	Apache-2.0
+io.smallrye.reactive:smallrye-mutiny-vertx-auth-common	*	Apache-2.0
+io.smallrye.reactive:smallrye-mutiny-vertx-bridge-common	*	Apache-2.0
+io.smallrye.reactive:smallrye-mutiny-vertx-core	*	Apache-2.0
+io.smallrye.reactive:smallrye-mutiny-vertx-runtime	*	Apache-2.0
+io.smallrye.reactive:smallrye-mutiny-vertx-uri-template	*	Apache-2.0
+io.smallrye.reactive:smallrye-mutiny-vertx-web	*	Apache-2.0
+io.smallrye.reactive:smallrye-mutiny-vertx-web-common	*	Apache-2.0
+io.smallrye.reactive:vertx-mutiny-generator	*	Apache-2.0
+io.smallrye:smallrye-context-propagation	*	Apache-2.0
+io.smallrye:smallrye-context-propagation-api	*	Apache-2.0
+io.smallrye:smallrye-context-propagation-storage	*	Apache-2.0
+io.smallrye:smallrye-fault-tolerance-vertx	*	Apache-2.0
+io.vertx:vertx-auth-common	*	Apache-2.0 | Eclipse Public License - v 1.0 <http://www.eclipse.org/legal/epl-v10.html>
+io.vertx:vertx-bridge-common	*	Apache-2.0 | Eclipse Public License - v 1.0 <http://www.eclipse.org/legal/epl-v10.html>
+io.vertx:vertx-codegen	*	Apache-2.0 | Eclipse Public License - v 1.0 <http://www.eclipse.org/legal/epl-v10.html>
+io.vertx:vertx-core	*	Apache-2.0 | Eclipse Public License - v 2.0 <http://www.eclipse.org/legal/epl-v20.html>
+io.vertx:vertx-uri-template	*	Apache-2.0 | Eclipse Public License - v 1.0 <http://www.eclipse.org/legal/epl-v10.html>
+io.vertx:vertx-web	*	Apache-2.0 | Eclipse Public License - v 2.0 <http://www.eclipse.org/legal/epl-v20.html>
+io.vertx:vertx-web-common	*	Apache-2.0 | Eclipse Public License - v 1.0 <http://www.eclipse.org/legal/epl-v10.html>
+net.java.dev.jna:jna	5.8.0	JNA {version}
+org.crac:crac	1.5.0	CRaC {version}
+org.jboss.logging:jboss-logging	*	Apache-2.0
+org.jboss.logmanager:jboss-logmanager	*	Apache-2.0
+org.jboss.slf4j:slf4j-jboss-logmanager	*	Apache-2.0
+org.jctools:jctools-core	*	Apache-2.0
+org.wildfly.common:wildfly-common	*	Apache-2.0

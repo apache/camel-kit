@@ -118,4 +118,19 @@ public class KnowledgeDocument {
         doc.add(new StringField(KnowledgeFields.EMBEDDING_MODEL, embeddingModel, Store.YES));
         return doc;
     }
+
+    /**
+     * Index-level metadata document with collection information. Records the collection identity, version, and sources
+     * so the MCP server can verify compatibility and report provenance.
+     */
+    public static Document indexMeta(
+            String embeddingModel, String collectionId, String collectionVersion, String collectionSources) {
+        Document doc = new Document();
+        doc.add(new StringField(KnowledgeFields.ID, KnowledgeFields.INDEX_META_ID, Store.YES));
+        doc.add(new StringField(KnowledgeFields.EMBEDDING_MODEL, embeddingModel, Store.YES));
+        doc.add(new StringField(KnowledgeFields.COLLECTION_ID, collectionId, Store.YES));
+        doc.add(new StringField(KnowledgeFields.COLLECTION_VERSION, collectionVersion, Store.YES));
+        doc.add(new StringField(KnowledgeFields.COLLECTION_SOURCES, collectionSources, Store.YES));
+        return doc;
+    }
 }

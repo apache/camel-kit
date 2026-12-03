@@ -24,7 +24,11 @@ class McpRunnerTest {
 
     public static class Fixture {
         public static void main(String[] args) {
-            System.out.println("runner-output");
+            if (Boolean.getBoolean("camel.kit.offline")) {
+                System.out.println("offline runner at " + System.getProperty("user.home"));
+            } else {
+                System.out.println(System.getProperty("knowledge.index.path", "runner-output"));
+            }
             System.exit(17);
         }
     }
@@ -44,6 +48,23 @@ class McpRunnerTest {
             Files.writeString(cacheJar, "damaged");
         }
         check(start(repo, true), 1, "", "integrity check failed");
+    }
+
+    @Test
+    void offlineKnowledgeUsesTheSelectedRunnersCacheContract() throws Exception {
+        String artifact = "camel-kit-knowledge-mcp";
+        String coordinate = "test.group:" + artifact + ":1.0:runner";
+        Path home = root.resolve("home with spaces");
+        Path legacy = home.resolve(".camel-kit/knowledge-index");
+        Path index = Files.createDirectories(legacy.resolve("v1"));
+        Files.writeString(index.resolve("segments_1"), "");
+        Files.writeString(legacy.resolve("current"), "v1");
+        for (boolean delegates : List.of(false, true)) {
+            Path repo = root.resolve("repository-" + delegates);
+            publish(repo, artifact, delegates);
+            check(start(repo, false, coordinate), 17, "runner-output", "");
+            check(start(repo, true, coordinate), 17, delegates ? "offline runner at " + home : index.toString(), "");
+        }
     }
 
     @Test
@@ -112,11 +133,18 @@ class McpRunnerTest {
     }
 
     private Path publish(Path repo) throws Exception {
-        Path jar = repo.resolve("test/group/fixture/1.0/fixture-1.0-runner.jar");
+        return publish(repo, "fixture", false);
+    }
+
+    private Path publish(Path repo, String artifact, boolean delegates) throws Exception {
+        Path jar = repo.resolve("test/group/" + artifact + "/1.0/" + artifact + "-1.0-runner.jar");
         Files.createDirectories(jar.getParent());
         var manifest = new Manifest();
         manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, Fixture.class.getName());
+        if (delegates) {
+            manifest.getMainAttributes().putValue("Camel-Kit-Offline-Index", "true");
+        }
         String entry = Fixture.class.getName().replace('.', '/') + ".class";
         try (var out = new JarOutputStream(Files.newOutputStream(jar), manifest);
              var bytes = getClass().getResourceAsStream("/" + entry)) {
@@ -129,13 +157,17 @@ class McpRunnerTest {
     }
 
     private Process start(Path repo, boolean offline) throws Exception {
+        return start(repo, offline, GAV);
+    }
+
+    private Process start(Path repo, boolean offline, String coordinate) throws Exception {
         // Create the repository before building its URI so cold and warm starts use the same trailing slash.
         Files.createDirectories(repo);
         return new ProcessBuilder(
                 List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-Duser.home=" + root.resolve("home with spaces"), "-Dcamel.kit.offline=" + offline,
                         "-cp", System.getProperty("java.class.path"), McpRunner.class.getName(),
-                        "--repos", "mirror=" + repo.toUri(), GAV))
+                        "--repos", "mirror=" + repo.toUri(), coordinate))
                 .start();
     }
 

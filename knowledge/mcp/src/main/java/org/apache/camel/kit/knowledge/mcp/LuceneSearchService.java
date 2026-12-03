@@ -57,12 +57,18 @@ public class LuceneSearchService {
     @Inject
     IndexDownloader indexDownloader;
 
+    @Inject
+    IndexResolverConfig config;
+
     private IndexReader reader;
     private IndexSearcher searcher;
     private EmbeddingProvider embeddingProvider;
     private OnnxReranker reranker;
     private IndexDownloader.ResolvedIndex resolvedIndex;
     private final StandardAnalyzer analyzer = new StandardAnalyzer();
+    private String collectionId;
+    private String collectionVersion;
+    private String collectionSources;
 
     @PostConstruct
     void init() {
@@ -70,8 +76,24 @@ public class LuceneSearchService {
             resolvedIndex = resolveIndex();
             reader = DirectoryReader.open(FSDirectory.open(resolvedIndex.dir()));
             searcher = new IndexSearcher(reader);
+
+            // Verify collection metadata
+            verifyCollectionMetadata();
+        } catch (IndexDownloader.OfflineIndexMissingException e) {
+            throw new IllegalStateException(e.getMessage(), e);
         } catch (Exception e) {
-            throw new RuntimeException("Failed to open knowledge index", e);
+            // Preserve acquisition failure details for MCP error responses
+            String requestedCollection = config.collectionId();
+            String requestedVersion = config.version().orElse("latest");
+            String fallbackHint = config.allowFallback()
+                    ? " (fallback enabled but unavailable)"
+                    : " (strict mode - set knowledge.index.allow-fallback=true to use mismatched collection)";
+
+            String detailedMessage = String.format(Locale.ROOT,
+                    "Failed to open knowledge index for collection '%s' version '%s'%s. %s",
+                    requestedCollection, requestedVersion, fallbackHint, e.getMessage());
+
+            throw new RuntimeException(detailedMessage, e);
         }
 
         // Initialize embedding provider (graceful degradation if model not available)
@@ -132,15 +154,17 @@ public class LuceneSearchService {
                 if (values == null) {
                     continue;
                 }
-                while (n < samples && values.nextDoc() != DocIdSetIterator.NO_MORE_DOCS) {
-                    Document doc = leaf.reader().document(values.docID());
+                var docs = values.iterator();
+                var storedFields = leaf.reader().storedFields();
+                while (n < samples && docs.nextDoc() != DocIdSetIterator.NO_MORE_DOCS) {
+                    Document doc = storedFields.document(docs.docID());
                     String content = doc.get(KnowledgeFields.CONTENT);
                     if (content == null) {
                         continue;
                     }
                     String title = doc.get(KnowledgeFields.SECTION_TITLE);
                     float[] fresh = embeddingProvider.embed((title != null ? title : "") + " " + content);
-                    float[] stored = values.vectorValue();
+                    float[] stored = values.vectorValue(docs.index());
                     if (stored.length != fresh.length) {
                         // A dimension mismatch is a hard index/runtime incompatibility — never
                         // let a truncated dot product sneak past the threshold
@@ -179,12 +203,74 @@ public class LuceneSearchService {
             TopDocs td = searcher.search(
                     new TermQuery(new Term(KnowledgeFields.ID, KnowledgeFields.INDEX_META_ID)), 1);
             if (td.scoreDocs.length > 0) {
-                return searcher.doc(td.scoreDocs[0].doc).get(KnowledgeFields.EMBEDDING_MODEL);
+                return searcher.storedFields().document(td.scoreDocs[0].doc).get(KnowledgeFields.EMBEDDING_MODEL);
             }
         } catch (IOException e) {
             LOG.warn("Failed to read index embedding-model metadata: {}", e.getMessage());
         }
         return null;
+    }
+
+    /**
+     * Verify collection metadata matches configuration. Reads collection ID, version, and sources from the index and
+     * checks against the configured collection. For backward compatibility, missing collection metadata is treated as
+     * "apache-camel" collection.
+     */
+    private void verifyCollectionMetadata() throws IOException {
+        TopDocs td = searcher.search(
+                new TermQuery(new Term(KnowledgeFields.ID, KnowledgeFields.INDEX_META_ID)), 1);
+
+        // Read collection metadata from index (or default to apache-camel for legacy)
+        if (td.scoreDocs.length > 0) {
+            Document metaDoc = searcher.storedFields().document(td.scoreDocs[0].doc);
+            collectionId = metaDoc.get(KnowledgeFields.COLLECTION_ID);
+            collectionVersion = metaDoc.get(KnowledgeFields.COLLECTION_VERSION);
+            collectionSources = metaDoc.get(KnowledgeFields.COLLECTION_SOURCES);
+
+            // Backward compatibility: indexes without collection metadata are treated as "apache-camel"
+            if (collectionId == null) {
+                collectionId = "apache-camel";
+                LOG.info("Index has no collection metadata, treating as 'apache-camel' (legacy index)");
+            }
+        } else {
+            // Legacy index without any metadata document
+            collectionId = "apache-camel";
+            LOG.warn("Index has no metadata document - treating as legacy 'apache-camel' collection");
+        }
+
+        // Apply collection selection policy to both legacy and stamped indexes
+        String requestedCollection = config.collectionId();
+        if (!collectionId.equals(requestedCollection)) {
+            String message = String.format(Locale.ROOT,
+                    "Collection mismatch: requested '%s' but index contains '%s' (version: %s).\n" +
+                                                        "Index location: %s\n" +
+                                                        "Available collections may be cached at: %s",
+                    requestedCollection, collectionId,
+                    collectionVersion != null ? collectionVersion : "unknown",
+                    resolvedIndex.dir(),
+                    IndexDownloader.collectionCache(IndexDownloader.writableCacheRoot(config), requestedCollection));
+
+            // Fallback is only valid when falling back to apache-camel collection
+            if (config.allowFallback() && "apache-camel".equals(collectionId)) {
+                LOG.warn("{}\nFallback is enabled, using apache-camel collection.", message);
+            } else {
+                throw new IOException(
+                        message + "\n" +
+                                      "To use the loaded collection, set knowledge.index.collection-id="
+                                      + collectionId + "\n" +
+                                      (!"apache-camel".equals(collectionId)
+                                              ? "Note: fallback only works for apache-camel collection\n"
+                                              : "Or enable fallback with knowledge.index.allow-fallback=true (not recommended for production)"));
+            }
+        }
+
+        LOG.info("Loaded knowledge collection '{}' version {} from {}",
+                collectionId,
+                collectionVersion != null ? collectionVersion : "unversioned",
+                resolvedIndex.dir());
+        if (collectionSources != null) {
+            LOG.info("Collection sources: {}", collectionSources);
+        }
     }
 
     /** Package-private — used by evaluation tests to access the real index. */
@@ -195,6 +281,21 @@ public class LuceneSearchService {
     /** Package-private — used by evaluation tests to access the embedding provider. */
     EmbeddingProvider getEmbeddingProvider() {
         return embeddingProvider;
+    }
+
+    /** Get the collection ID of the loaded index. */
+    public String getCollectionId() {
+        return collectionId;
+    }
+
+    /** Get the collection version of the loaded index. */
+    public String getCollectionVersion() {
+        return collectionVersion;
+    }
+
+    /** Get the collection sources JSON of the loaded index. */
+    public String getCollectionSources() {
+        return collectionSources;
     }
 
     @PreDestroy
@@ -237,8 +338,9 @@ public class LuceneSearchService {
      */
     public Set<String> getDomains() throws IOException {
         Set<String> domains = new HashSet<>();
+        var storedFields = reader.storedFields();
         for (int i = 0; i < reader.maxDoc(); i++) {
-            Document doc = reader.document(i);
+            Document doc = storedFields.document(i);
             String domain = doc.get(KnowledgeFields.DOMAIN);
             if (domain != null) {
                 domains.add(domain);
@@ -251,8 +353,9 @@ public class LuceneSearchService {
      * Get domain metadata JSON for a given domain.
      */
     public String getDomainMeta(String domainId) throws IOException {
+        var storedFields = reader.storedFields();
         for (int i = 0; i < reader.maxDoc(); i++) {
-            Document doc = reader.document(i);
+            Document doc = storedFields.document(i);
             if (domainId.equals(doc.get(KnowledgeFields.DOMAIN))) {
                 String meta = doc.get(KnowledgeFields.DOMAIN_META);
                 if (meta != null)
@@ -263,14 +366,17 @@ public class LuceneSearchService {
     }
 
     /**
-     * Exact component lookup within a domain, with optional runtime filtering.
+     * Exact component lookup within a domain, with optional runtime filtering. If domain is null, searches across all
+     * domains.
      */
     public List<SearchResult> lookupComponent(String domain, String component, String sourceVersion, String runtime)
             throws IOException {
         BooleanQuery.Builder qb = new BooleanQuery.Builder()
-                .add(new TermQuery(new Term(KnowledgeFields.DOMAIN, domain)), BooleanClause.Occur.MUST)
                 .add(new TermQuery(new Term(KnowledgeFields.COMPONENT, component)), BooleanClause.Occur.MUST);
 
+        if (domain != null) {
+            qb.add(new TermQuery(new Term(KnowledgeFields.DOMAIN, domain)), BooleanClause.Occur.MUST);
+        }
         if (sourceVersion != null) {
             qb.add(new TermQuery(new Term(KnowledgeFields.SOURCE_VERSION, sourceVersion)), BooleanClause.Occur.MUST);
         }
@@ -377,7 +483,7 @@ public class LuceneSearchService {
     /**
      * Hybrid BM25 + vector search with an optional hard doc_type filter. sourceVersion/targetVersion/docType are hard
      * (MUST) filters applied to both the BM25 leg and the KNN pre-filter — a soft version boost that mostly works is
-     * worse than a hard filter, because it fails rarely and invisibly.
+     * worse than a hard filter, because it fails rarely and invisibly. If domain is null, searches across all domains.
      */
     static List<SearchResult> hybridSearch(
             IndexSearcher searcher, EmbeddingProvider embeddingProvider,
@@ -389,8 +495,12 @@ public class LuceneSearchService {
         StandardAnalyzer analyzer = new StandardAnalyzer();
 
         // Hard filters shared by the BM25 leg and the KNN pre-filter
-        BooleanQuery.Builder filterBuilder = new BooleanQuery.Builder()
-                .add(new TermQuery(new Term(KnowledgeFields.DOMAIN, domain)), BooleanClause.Occur.MUST);
+        BooleanQuery.Builder filterBuilder = new BooleanQuery.Builder();
+
+        // Only add domain filter if domain is specified (null = all domains)
+        if (domain != null) {
+            filterBuilder.add(new TermQuery(new Term(KnowledgeFields.DOMAIN, domain)), BooleanClause.Occur.MUST);
+        }
         if (sourceVersion != null) {
             filterBuilder.add(new TermQuery(new Term(KnowledgeFields.SOURCE_VERSION, sourceVersion)),
                     BooleanClause.Occur.MUST);
@@ -403,7 +513,11 @@ public class LuceneSearchService {
             filterBuilder.add(new TermQuery(new Term(KnowledgeFields.DOC_TYPE, docType)),
                     BooleanClause.Occur.MUST);
         }
-        BooleanQuery filter = filterBuilder.build();
+
+        // Build filter query - if no filters were added, use MatchAllDocsQuery
+        Query filter = filterBuilder.build().clauses().isEmpty()
+                ? new MatchAllDocsQuery()
+                : filterBuilder.build();
 
         // --- BM25 text search --- (query text is escaped: natural-language questions routinely contain
         // Lucene syntax chars like ':', '?', '(' that would throw ParseException or query phantom fields)
@@ -462,9 +576,10 @@ public class LuceneSearchService {
         combined.sort((a, b) -> Float.compare(b.getValue(), a.getValue()));
 
         List<SearchResult> results = new ArrayList<>();
+        var storedFields = searcher.storedFields();
         for (int i = 0; i < Math.min(combined.size(), maxResults); i++) {
             Map.Entry<Integer, Float> entry = combined.get(i);
-            Document doc = searcher.doc(entry.getKey());
+            Document doc = storedFields.document(entry.getKey());
             String[] rtVals = doc.getValues(KnowledgeFields.RUNTIME);
             List<String> runtimes = rtVals != null && rtVals.length > 0 ? List.of(rtVals) : List.of();
             results.add(new SearchResult(
@@ -486,10 +601,7 @@ public class LuceneSearchService {
      * Search by JIRA issue ID (exact match on multi-valued jira_id field).
      */
     public List<SearchResult> searchByJiraId(String jiraId) throws IOException {
-        BooleanQuery query = new BooleanQuery.Builder()
-                .add(new TermQuery(new Term(KnowledgeFields.JIRA_ID, jiraId)), BooleanClause.Occur.MUST)
-                .build();
-
+        TermQuery query = new TermQuery(new Term(KnowledgeFields.JIRA_ID, jiraId));
         return executeSearch(query, 20);
     }
 
@@ -529,12 +641,11 @@ public class LuceneSearchService {
     /** Package-private and static so tests can run it against an in-memory index. */
     static List<ErrataSearchResult> searchByCve(IndexSearcher searcher, String cveId, int maxResults)
             throws IOException {
-        BooleanQuery query = new BooleanQuery.Builder()
+        BooleanQuery.Builder qb = new BooleanQuery.Builder()
                 .add(securityDocTypeClause(), BooleanClause.Occur.MUST)
-                .add(new TermQuery(new Term(KnowledgeFields.CVE_IDS, cveId)), BooleanClause.Occur.MUST)
-                .build();
+                .add(new TermQuery(new Term(KnowledgeFields.CVE_IDS, cveId)), BooleanClause.Occur.MUST);
 
-        return executeErrataSearch(searcher, query, maxResults);
+        return executeErrataSearch(searcher, qb.build(), maxResults);
     }
 
     /**
@@ -587,8 +698,9 @@ public class LuceneSearchService {
         TopDocs topDocs = searcher.search(query, maxResults);
         List<ErrataSearchResult> results = new ArrayList<>();
 
+        var storedFields = searcher.storedFields();
         for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-            Document doc = searcher.doc(scoreDoc.doc);
+            Document doc = storedFields.document(scoreDoc.doc);
             String[] cveIds = doc.getValues(KnowledgeFields.CVE_IDS);
             String[] fixedIn = doc.getValues(KnowledgeFields.FIXED_IN_VERSIONS);
 
@@ -611,8 +723,9 @@ public class LuceneSearchService {
         TopDocs topDocs = searcher.search(query, maxResults);
         List<SearchResult> results = new ArrayList<>();
 
+        var storedFields = searcher.storedFields();
         for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-            Document doc = searcher.doc(scoreDoc.doc);
+            Document doc = storedFields.document(scoreDoc.doc);
             String[] rtVals = doc.getValues(KnowledgeFields.RUNTIME);
             List<String> runtimes = rtVals != null && rtVals.length > 0 ? List.of(rtVals) : List.of();
             results.add(new SearchResult(
@@ -635,20 +748,59 @@ public class LuceneSearchService {
      * {@link IndexDownloader}), with classpath extraction as the legacy fallback for uber-jars bundling the index.
      */
     private IndexDownloader.ResolvedIndex resolveIndex() throws IOException {
+        IOException acquisitionError = null;
         try {
             return indexDownloader.resolve();
         } catch (IOException e) {
-            if (indexDownloader.isVersionPinned()) {
+            acquisitionError = e;
+            // For pinned versions or strict collection requirements, fail immediately
+            if (indexDownloader.isOffline() || indexDownloader.isVersionPinned()) {
                 throw e;
+            }
+            // For custom collections without fallback, fail with diagnostic
+            String requestedCollection = config.collectionId();
+            if (!"apache-camel".equals(requestedCollection) && !config.allowFallback()) {
+                throw new IOException(
+                        String.format(Locale.ROOT, "Failed to resolve collection '%s': %s",
+                                requestedCollection, e.getMessage()),
+                        e);
             }
             LOG.warn("Index resolution failed ({}), falling back to classpath extraction", e.getMessage());
         }
 
-        Path classpath = extractIndexFromClasspath();
-        String[] files = classpath.toFile().list();
-        LOG.info("LuceneSearchService: classpath fallback, path = {}, files = {}",
-                classpath, files != null ? files.length : 0);
-        return new IndexDownloader.ResolvedIndex(classpath, true);
+        // Try classpath extraction as legacy fallback
+        Path classpath = null;
+        try {
+            classpath = extractIndexFromClasspath();
+
+            // Validate that the extracted index can be opened before returning it
+            try (DirectoryReader testReader = DirectoryReader.open(FSDirectory.open(classpath))) {
+                String[] files = classpath.toFile().list();
+                LOG.info("LuceneSearchService: classpath fallback validated, path = {}, files = {}",
+                        classpath, files != null ? files.length : 0);
+            } catch (IOException validationError) {
+                // Extracted directory is invalid or empty - clean up and rethrow
+                deleteRecursively(classpath);
+                throw validationError;
+            }
+
+            return new IndexDownloader.ResolvedIndex(classpath, true);
+        } catch (IOException classpathError) {
+            // Clean up failed extraction
+            if (classpath != null && Files.exists(classpath)) {
+                deleteRecursively(classpath);
+            }
+
+            // Classpath extraction failed - throw with full context, preserving the classpath error cause
+            if (acquisitionError != null) {
+                throw new IOException(
+                        "Index acquisition failed and classpath fallback unavailable. " +
+                                      "Acquisition error: " + acquisitionError.getMessage() + ". " +
+                                      "Classpath error: " + classpathError.getMessage(),
+                        classpathError);
+            }
+            throw classpathError;
+        }
     }
 
     private Path extractIndexFromClasspath() throws IOException {
