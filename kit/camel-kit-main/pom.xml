@@ -31,15 +31,6 @@
     </dependencies>
 
     <build>
-        <resources>
-            <resource>
-                <directory>src/main/jbang/main</directory>
-                <targetPath>${basedir}/dist</targetPath>
-                <includes>
-                    <include>**/*.java</include>
-                </includes>
-            </resource>
-        </resources>
         <sourceDirectory>src/main/jbang</sourceDirectory>
         <plugins>
 
@@ -47,15 +38,15 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <executions>
                     <execution>
-                        <phase>prepare-package</phase>
+                        <phase>process-resources</phase>
                         <configuration>
                             <target>
                                 <copy todir="${dist.dir}">
-                                    <fileset dir="${project.build.directory}">
+                                    <fileset dir="src/main/jbang/main">
                                         <include name="**/*.java" />
                                     </fileset>
                                 </copy>
-                                <chmod file="${dist.dir}/*.java" perm="u+x" />
+                                <chmod dir="${dist.dir}" includes="**/*.java" perm="u+x" />
                             </target>
                         </configuration>
                         <goals>

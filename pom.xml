@@ -21,6 +21,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <project.legal.outputDirectory>${project.build.outputDirectory}/META-INF</project.legal.outputDirectory>
         <bundle.license.path>META-INF/LICENSE</bundle.license.path>
         <bundle.notice.path>META-INF/NOTICE</bundle.notice.path>
         <jdk.version>21</jdk.version>
@@ -111,10 +112,10 @@
                 <executions>
                     <execution>
                         <id>project-license-and-notice</id>
-                        <phase>process-resources</phase>
+                        <phase>generate-resources</phase>
                         <goals><goal>copy-resources</goal></goals>
                         <configuration>
-                            <outputDirectory>${project.build.outputDirectory}/META-INF</outputDirectory>
+                            <outputDirectory>${project.legal.outputDirectory}</outputDirectory>
                             <resources>
                                 <resource>
                                     <directory>${maven.multiModuleProjectDirectory}</directory>
@@ -340,8 +341,38 @@
         </profile>
         <profile>
             <id>release</id>
+            <properties>
+                <archive.resourcesDirectory>${project.build.directory}/maven-shared-archive-resources</archive.resourcesDirectory>
+                <project.legal.outputDirectory>${archive.resourcesDirectory}/META-INF</project.legal.outputDirectory>
+            </properties>
+            <distributionManagement>
+                <repository>
+                    <id>apache.releases.https</id>
+                    <url>https://repository.apache.org/service/local/staging/deploy/maven2</url>
+                </repository>
+            </distributionManagement>
             <build>
                 <plugins>
+                    <!-- Both archive plugins pick up Maven's shared archive resource directory. -->
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <version>3.8.0</version>
+                        <executions>
+                            <execution>
+                                <id>add-archive-resources</id>
+                                <phase>generate-resources</phase>
+                                <goals><goal>add-resource</goal></goals>
+                                <configuration>
+                                    <resources>
+                                        <resource>
+                                            <directory>${archive.resourcesDirectory}</directory>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <!-- Attach source JARs -->
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
@@ -387,21 +418,6 @@
                                 </goals>
                             </execution>
                         </executions>
-                    </plugin>
-                    <!-- Central Publishing Maven Plugin -->
-                    <plugin>
-                        <groupId>org.sonatype.central</groupId>
-                        <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>0.9.0</version>
-                        <extensions>true</extensions>
-                        <configuration>
-                            <publishingServerId>central</publishingServerId>
-                            <autoPublish>false</autoPublish>
-                            <waitUntil>validated</waitUntil>
-                            <excludeArtifacts>
-                                <excludeArtifact>camel-kit-knowledge-index</excludeArtifact>
-                            </excludeArtifacts>
-                        </configuration>
                     </plugin>
                 </plugins>
             </build>

@@ -447,14 +447,15 @@ release; never deploy the root reactor to release one product.
 
 The final tags are `camel-kit-parent-X.Y.Z`, `camel-kit-X.Y.Z` and `camel-kit-knowledge-X.Y.Z`.
 Append `-rc1`, `-rc2` and so on for successive signed candidate tags.
-Dispatch `Stage Maven Release` from `main` with the target, RC tag and reviewed commit SHA.
-It verifies the tag, builds and signs that target from its source archive, and stages the Maven artifacts in Central.
+Dispatch `Verify Maven Release Candidate` from `main` with the target, RC tag and reviewed commit SHA.
+It verifies the tag and rehearses an unsigned build from the source archive.
 
-The release manager signs the source archive, stages it with its signature and SHA-512 in
-`dist/dev/camel/camel-kit/<rc-tag>/`, and calls a vote on `dev@camel.apache.org`.
-PMC voters verify and build the staged source. After a passing vote, the release manager copies
-the approved SVN revision to `dist/release`, publishes the voted Central deployment, and creates
-the final tag at the same commit.
+The release manager builds and signs the source archive and Maven artifacts on trusted hardware.
+Stage the source, signature and SHA-512 in `dist/dev/camel/camel-kit/<rc-tag>/`, close the Apache
+Nexus staging repository, and call a vote on `dev@camel.apache.org`. Voters rebuild from the voted
+source and check the staged Maven artifacts. After a passing vote, copy the approved SVN revision
+to `dist/release`, release the voted Nexus repository to Maven Central, and create the final tag
+at the same commit. Remove the promoted RC and retire archived releases superseded on the same branch.
 See the https://github.com/apache/camel-kit/blob/main/docs/releasing.md[release instructions],
 the https://www.apache.org/legal/release-policy.html[ASF release policy] and
 the Camel xref:manual::release-guide.adoc[release guide].

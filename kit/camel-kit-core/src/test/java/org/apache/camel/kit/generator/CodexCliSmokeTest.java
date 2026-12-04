@@ -112,6 +112,10 @@ class CodexCliSmokeTest {
         Path codexHome = Files.createDirectories(home.resolve(".codex"));
         String trustedPath = workspace.toAbsolutePath().normalize().toString().replace("\\", "\\\\");
         Files.writeString(codexHome.resolve("config.toml"), String.format(Locale.ROOT, """
+                # Discovery needs no login shell. A background snapshot can outlive the isolated home.
+                [features]
+                shell_snapshot = false
+
                 [projects."%s"]
                 trust_level = "trusted"
                 """, trustedPath));

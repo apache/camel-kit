@@ -12,7 +12,7 @@ if [[ "$(git rev-parse HEAD)" != "$commit" ]]; then
 fi
 
 # Include shared build inputs and the data used by the selected product's tests.
-paths=(LICENSE NOTICE README.md CONTRIBUTING.md CHANGELOG.md docs tools .github/workflows/release.sh .mvn mvnw mvnw.cmd
+paths=(LICENSE NOTICE README.md CONTRIBUTING.md CHANGELOG.md docs tools .mvn mvnw mvnw.cmd
        pom.xml camel-kit-formatter-config.xml distribution.properties)
 if [[ "$target" != parent ]]; then
   paths+=("$target")

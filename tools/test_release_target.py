@@ -11,6 +11,9 @@ from pathlib import Path
 from release_target import validate
 
 
+REPOSITORY = Path(__file__).resolve().parents[1]
+
+
 class ReleaseTargetTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -113,12 +116,11 @@ class ReleaseTargetTest(unittest.TestCase):
             validate(self.root, "kit", "camel-kit-0.4.2-rc1")
 
     def test_source_archive_contains_the_selected_product_at_the_tag(self):
-        repository = Path(__file__).resolve().parent.parent
         for path in ("LICENSE", "NOTICE", "README.md", "CONTRIBUTING.md", "CHANGELOG.md", "docs/releasing.md",
                      ".mvn/wrapper/maven-wrapper.properties", "mvnw", "mvnw.cmd", "camel-kit-formatter-config.xml",
-                     ".github/workflows/release.sh", "tools/release_target.py", "tools/sync_distribution_mirrors.py"):
+                     "tools/build_release.sh", "tools/release_target.py", "tools/sync_distribution_mirrors.py"):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(repository / path, self.root / path)
+            shutil.copy(REPOSITORY / path, self.root / path)
         (self.root / "jbang-catalog.json").write_text("{}")
         self.pom("knowledge/pom.xml", "camel-kit-knowledge", "0.0.3", "camel-kit-parent", "1.0.0", ["mcp"])
         self.pom("knowledge/mcp/pom.xml", "camel-kit-knowledge-mcp", None, "camel-kit-knowledge", "0.0.3")
@@ -137,11 +139,11 @@ class ReleaseTargetTest(unittest.TestCase):
                 tag = final_tag + "-rc1"
                 git("tag", tag)
                 (self.root / "NOTICE").write_text("uncommitted change")
-                result = subprocess.check_output([repository / "tools/release_source.sh", target, tag], cwd=self.root)
+                result = subprocess.check_output([REPOSITORY / "tools/release_source.sh", target, tag], cwd=self.root)
                 prefix = "apache-" + final_tag + "-src/"
                 with tarfile.open(fileobj=io.BytesIO(result), mode="r:gz") as archive:
                     names = archive.getnames()
-                    self.assertEqual((repository / "NOTICE").read_bytes(), archive.extractfile(prefix + "NOTICE").read())
+                    self.assertEqual((REPOSITORY / "NOTICE").read_bytes(), archive.extractfile(prefix + "NOTICE").read())
                     self.assertIn(prefix + "LICENSE", names)
                     self.assertTrue(archive.getmember(prefix + "mvnw").mode & 0o100)
                     self.assertEqual(target == "kit", prefix + "kit/core/pom.xml" in names)
@@ -149,42 +151,58 @@ class ReleaseTargetTest(unittest.TestCase):
                     self.assertEqual(target == "kit", prefix + "jbang-catalog.json" in names)
         git("add", "NOTICE")
         git("commit", "-m", "Move HEAD beyond candidate")
-        result = subprocess.run([repository / "tools/release_source.sh", "kit", "camel-kit-0.4.2-rc1"],
+        result = subprocess.run([REPOSITORY / "tools/release_source.sh", "kit", "camel-kit-0.4.2-rc1"],
                                 cwd=self.root, capture_output=True)
         self.assertNotEqual(0, result.returncode)
         self.assertEqual(b"", result.stdout)
 
-    def test_central_release_stops_at_validation(self):
-        pom = ET.parse(Path(__file__).resolve().parents[1] / "pom.xml")
+    def test_release_deploys_to_apache_staging(self):
+        pom = ET.parse(REPOSITORY / "pom.xml")
         release = pom.find(".//{*}profile[{*}id='release']")
-        plugin = release.find(".//{*}plugin[{*}artifactId='central-publishing-maven-plugin']/{*}configuration")
-        self.assertEqual("false", plugin.findtext("{*}autoPublish"))
-        self.assertEqual("validated", plugin.findtext("{*}waitUntil"))
+        repository = release.find("{*}distributionManagement/{*}repository")
+        self.assertEqual("apache.releases.https", repository.findtext("{*}id"))
+        self.assertEqual("https://repository.apache.org/service/local/staging/deploy/maven2",
+                         repository.findtext("{*}url"))
+        self.assertIsNone(pom.find(".//{*}plugin[{*}artifactId='central-publishing-maven-plugin']"))
 
     def test_release_script_invokes_only_the_selected_reactor(self):
-        repository = Path(__file__).resolve().parent.parent
         (self.root / "tools").mkdir()
-        shutil.copy(repository / "tools/release_target.py", self.root / "tools/release_target.py")
-        shutil.copy(repository / "tools/sync_distribution_mirrors.py", self.root / "tools/sync_distribution_mirrors.py")
+        shutil.copy(REPOSITORY / "tools/release_target.py", self.root / "tools/release_target.py")
+        shutil.copy(REPOSITORY / "tools/sync_distribution_mirrors.py", self.root / "tools/sync_distribution_mirrors.py")
         wrapper = self.root / "mvnw"
         wrapper.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
         wrapper.chmod(0o755)
         self.pom("knowledge/pom.xml", "camel-kit-knowledge", "0.0.3", "camel-kit-parent", "1.0.0", ["mcp"])
         self.pom("knowledge/mcp/pom.xml", "camel-kit-knowledge-mcp", None, "camel-kit-knowledge", "0.0.3")
+        os.utime(self.root / "pom.xml", (946684800, 946684800))
+        rebuilt = self.root / "rebuilt"
+        rebuilt.mkdir()
         for target, tag, scope in [
             ("parent", "camel-kit-parent-1.0.0-rc1", ["-N"]),
             ("kit", "camel-kit-0.4.2-rc1", ["-f", "kit/pom.xml"]),
             ("knowledge", "camel-kit-knowledge-0.0.3-rc1", ["-f", "knowledge/pom.xml"]),
         ]:
-            with self.subTest(target=target):
-                result = subprocess.run(["bash", str(repository / ".github/workflows/release.sh")],
-                                        cwd=self.root, capture_output=True, text=True, check=True,
-                                        env={**os.environ, "RELEASE_TARGET": target, "RELEASE_TAG": tag,
-                                             "GPG_ID": "test-key"})
-                arguments = result.stdout.splitlines()
-                self.assertEqual(scope, arguments[1:1 + len(scope)])
-                self.assertNotIn("-am", arguments)
-                self.assertEqual(["clean", "deploy"], arguments[-2:])
+            for mode in ("stage", "rebuild"):
+                with self.subTest(target=target, mode=mode):
+                    cmd = [REPOSITORY / "tools/build_release.sh", target, tag, mode]
+                    if mode == "rebuild":
+                        cmd.append(rebuilt)
+                    result = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True, check=True,
+                                            env={**os.environ, "FINGERPRINT": "test-key"})
+                    arguments = result.stdout.splitlines()
+                    self.assertEqual(scope, arguments[:len(scope)])
+                    self.assertEqual(mode == "rebuild", "-B" in arguments)
+                    self.assertNotIn("-am", arguments)
+                    profiles = "-Psourcecheck,release" + (",linux-ship-certification" if target == "kit" else "")
+                    self.assertIn(profiles, arguments)
+                    self.assertIn("-Deval.requireVectors=true", arguments)
+                    self.assertIn("-Dproject.build.outputTimestamp=2000-01-01T00:00:00Z", arguments)
+                    self.assertIn("-Dquarkus.package.output-timestamp=2000-01-01T00:00:00Z", arguments)
+                    self.assertEqual(mode == "stage", "-Dgpg.keyname=test-key" in arguments)
+                    self.assertEqual(mode == "rebuild", "-Dgpg.skip=true" in arguments)
+                    self.assertEqual(mode == "rebuild",
+                                     f"-DaltReleaseDeploymentRepository=rebuild::file://{rebuilt}" in arguments)
+                    self.assertEqual(["clean", "deploy"], arguments[-2:])
 
 
 if __name__ == "__main__":
