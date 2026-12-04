@@ -357,13 +357,12 @@ class DistributionConfigTest {
     }
 
     @Test
-    void snapshotKnowledgeMcpUsesSnapshotRepository() {
-        DistributionConfig config = DistributionConfig.loadBundled();
-        assertTrue(
-                !config.knowledgeMcpVersion().endsWith("-SNAPSHOT")
-                        || config.knowledgeMcpRepos().contains(
-                                "central_snap=https://central.sonatype.com/repository/maven-snapshots/"),
-                "SNAPSHOT Knowledge MCP versions require the Central Portal snapshots repository");
+    void bundledRepositoriesResolveReleasedAndSnapshotKnowledgeRunners() {
+        assertEquals(
+                List.of("central=https://repo1.maven.org/maven2/",
+                        "apache_snap=https://repository.apache.org/snapshots",
+                        "central_snap=https://central.sonatype.com/repository/maven-snapshots/"),
+                List.of(DistributionConfig.loadBundled().knowledgeMcpRepos().split(",")));
     }
 
     private static Properties bundledProperties() throws java.io.IOException {

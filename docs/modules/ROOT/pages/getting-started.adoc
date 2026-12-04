@@ -158,8 +158,15 @@ camel kit init my-integration --ai claude
 Development snapshot::
 +
 --
-Apache snapshot artifacts are not yet published. To use the latest development version
-`{camel-kit-snapshot-version}`, see the "Build from source" section below.
+After the first successful Kit snapshot deployment for `{camel-kit-snapshot-version}`, install it from the
+https://repository.apache.org/snapshots/[Apache snapshot repository] with the development alias:
+
+[source,bash]
+----
+jbang app install --force camel-kit@apache/camel-kit
+----
+
+Until that version is available, use the "Build from source" instructions below.
 --
 
 Build from source::

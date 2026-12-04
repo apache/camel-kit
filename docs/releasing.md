@@ -124,8 +124,14 @@ The release manager builds and signs both the source and Maven artifacts on trus
 hardware under their control. Use a personal OpenPGP key whose private material
 has stayed under the release manager's control. Run staging interactively so
 the local GnuPG agent can prompt for a passphrase or hardware token.
-Configure a Maven server named `apache.releases.https` in your private
-`~/.m2/settings.xml` with your Apache committer (LDAP) credentials. The release profile deploys to
+Configure the `apache.releases.https` server in `~/.m2/settings.xml` with your Apache
+committer ID and encrypted LDAP password. With the Maven 3 wrapper, set up a master
+password once using `./mvnw --encrypt-master-password` and store the result in
+`~/.m2/settings-security.xml` as described in the [Maven password encryption guide](https://maven.apache.org/guides/mini/guide-encryption.html).
+Run `./mvnw --encrypt-password` and paste its output into the server's `<password>` element.
+Both commands prompt for the password. Restrict both files to your account (`chmod 600`).
+
+The release profile deploys to
 the ASF Nexus staging repository for `org.apache.camel`. See the
 [ASF Maven publishing instructions](https://infra.apache.org/publishing-maven-artifacts.html),
 [Camel release guide](https://camel.apache.org/manual/release-guide.html) and
@@ -300,13 +306,21 @@ If the vote fails or the candidate changes, announce the outcome, **Drop** its N
 staging repository and remove the abandoned directory from `dist/dev`. Preserve the
 old tag. Prepare a new signed RC with the next number, stage it and start a fresh vote.
 
+## Publish Maven snapshots
+
 Before the nightly and manual Kit snapshot deployments, `python3 tools/check_camel_mcp_runner.py` resolves the
 pinned runner with an empty Maven repository. When the pin is a snapshot and its release JAR appears on Maven
 Central, the check stops deployment and identifies the version to verify and select.
 
-The nightly snapshot workflow builds the root reactor. Manual snapshot dispatch can
-select just the parent, Kit, or Knowledge. Independent product builds require their
-chosen shared parent to be available locally or in the configured Maven repository.
+The nightly workflow publishes the root reactor to the ASF Nexus snapshot repository.
+Manual dispatch can select just the parent, Kit, or Knowledge. The deploy step uses the
+ASF snapshot deployer secrets `NEXUS_USER` and `NEXUS_PW` for Maven server
+`apache.snapshots.https`. The repository must have access to both secrets before deployment.
+For a workstation deployment, configure the same server ID with your encrypted Apache
+committer password as described under “Stage the candidate”. Independent product builds
+require their chosen shared parent to be available locally or in a configured Maven
+repository. Consumers resolve the deployed versions from [Apache snapshots](https://repository.apache.org/snapshots/).
+Kit also retains the Sonatype snapshot repository for older `io.github.luigidemasi` Knowledge runners.
 
 ## Publish index data
 

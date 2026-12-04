@@ -156,6 +156,12 @@ class ReleaseTargetTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertEqual(b"", result.stdout)
 
+    def test_snapshots_deploy_to_apache(self):
+        pom = ET.parse(REPOSITORY / "pom.xml")
+        repository = pom.find("{*}distributionManagement/{*}snapshotRepository")
+        self.assertEqual("apache.snapshots.https", repository.findtext("{*}id"))
+        self.assertEqual("https://repository.apache.org/content/repositories/snapshots", repository.findtext("{*}url"))
+
     def test_release_deploys_to_apache_staging(self):
         pom = ET.parse(REPOSITORY / "pom.xml")
         release = pom.find(".//{*}profile[{*}id='release']")

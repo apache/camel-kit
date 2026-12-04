@@ -150,7 +150,8 @@ commit or back up customized generated files, then run `camel-kit init --here --
 jbang app install --force camel-kit@apache/camel-kit
 ```
 
-This installs the latest deployed `0.4.2-SNAPSHOT`. Build from source for a specific revision.
+After the first deployment of `0.4.2-SNAPSHOT`, this resolves it from the [Apache snapshot repository](https://repository.apache.org/snapshots/).
+Build from source for a specific revision or before the snapshot is available.
 
 In current source builds, `init` configures Camel and Knowledge MCP by default;
 add `--with-citrus-mcp` to include Citrus MCP. Release `0.4.1` included all three by

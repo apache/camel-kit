@@ -445,6 +445,9 @@ the MCP runner with the shipped target profiles. Use the corresponding
 POM (`pom.xml` with `-N`, `kit/pom.xml`, or `knowledge/pom.xml`) when preparing or staging a
 release; never deploy the root reactor to release one product.
 
+Nightly builds deploy the parent, Kit and Knowledge to the https://repository.apache.org/snapshots/[Apache snapshot repository].
+A manual `Deploy Snapshot` run can also publish one target.
+
 The final tags are `camel-kit-parent-X.Y.Z`, `camel-kit-X.Y.Z` and `camel-kit-knowledge-X.Y.Z`.
 Append `-rc1`, `-rc2` and so on for successive signed candidate tags.
 Dispatch `Verify Maven Release Candidate` from `main` with the target, RC tag and reviewed commit SHA.

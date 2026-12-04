@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Maven releases now build from the signed RC tag’s source archive. The release manager signs on trusted hardware
   and stages the source and Apache Nexus repository for a Camel PMC vote before publication (#125).
+  Nightly Maven snapshots publish to Apache Nexus. The development launcher and Knowledge runner resolve snapshots there.
 
 - The development Camel CLI plugin ships its skill catalog, parser providers and runtime dependencies in one JAR
   for JBang and Camel Launcher. Packaging rejects duplicate pack resources and verifies Mule parsing from the built JAR (#201).

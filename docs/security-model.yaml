@@ -228,7 +228,7 @@ configuration_variants:
     security_relevant: true
     stance: Trust the generated command and bootstrap together. Doctor compares installed bootstrap bytes to the Kit distribution.
   - knob: camel.mcp.repos, knowledge.mcp.repos, citrus.mcp.repos, camel.catalog.repos, JBang //REPOS
-    default: Maven Central, ASF public, ASF snapshots, Central snapshots
+    default: Maven Central, ASF public, ASF snapshots for Kit and Knowledge, also Central snapshots for Camel MCP and legacy Knowledge snapshots
     effect: Snapshot repositories serve mutable artifacts. Kit release validation requires a release version for camel.mcp.version.
     security_relevant: true
     stance: ruled 2026-10-27 - snapshots retained for development with their mutability documented; release defaults pin released versions; snapshot mutability waives no other control
