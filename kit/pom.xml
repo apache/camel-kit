@@ -20,7 +20,7 @@
         <jackson.version>${ship.evidence.jackson-yaml.version}</jackson.version>
         <jline.version>4.7.1</jline.version>
         <tamboui.version>0.7.0</tamboui.version>
-        <tomlj.version>1.1.1</tomlj.version>
+        <tomlj.version>2.2.0</tomlj.version>
         <quarkus.version>3.20.2.2</quarkus.version>
         <quarkus-mcp.version>1.6.1</quarkus-mcp.version>
         <camel.version>${camel.main.version}</camel.version>
