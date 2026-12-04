@@ -15,7 +15,7 @@
     <name>Camel Kit :: Graph</name>
 
     <properties>
-        <javaparser.version>3.26.4</javaparser.version>
+        <javaparser.version>3.28.2</javaparser.version>
         <groovy.version>6.0.1</groovy.version>
     </properties>
 
