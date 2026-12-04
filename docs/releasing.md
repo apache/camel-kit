@@ -88,8 +88,9 @@ a v1 directory for the released 0.0.2 runner. Lucene 10 runners accept v1 and v2
    `-rcN` to the final tag. The Maven version and POM SCM tag stay final so the
    approved candidate can be published without rebuilding. Sign the annotated RC
    tag with an OpenPGP key in [Camel KEYS](https://downloads.apache.org/camel/KEYS).
-   Set and export `FINGERPRINT` to the full primary-key fingerprint of the release manager's
-   signing key. Use `gpg --list-secret-keys --with-fingerprint` and check it against
+   Set `FINGERPRINT` to the full primary-key fingerprint in uppercase hexadecimal
+   without spaces. In `gpg --with-colons --list-secret-keys`, take field 10 of
+   the `fpr` record immediately after your `sec` record and check it against
    Camel KEYS. For example, from the reviewed Kit release commit:
 
    ```bash
