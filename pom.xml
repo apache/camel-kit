@@ -34,7 +34,7 @@
         <error-prone.version>2.53.0</error-prone.version>
         <forbiddenapis.version>3.11</forbiddenapis.version>
         <format.skip>false</format.skip>
-        <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
+        <maven.surefire.plugin.version>3.6.1</maven.surefire.plugin.version>
         <maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
     </properties>
     <developers>
