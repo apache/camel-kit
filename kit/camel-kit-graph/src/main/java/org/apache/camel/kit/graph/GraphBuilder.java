@@ -52,7 +52,7 @@ public class GraphBuilder {
             registerMigrationParser("provider/" + id, parser);
             parsers.add(parser);
         });
-        parsers.addAll(List.of(new DataWeaveParser(), new BizTalkParser(), new YamlRouteParser(), new ConfigParser()));
+        parsers.addAll(List.of(new YamlRouteParser(), new ConfigParser()));
         return parsers;
     }
 

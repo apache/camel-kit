@@ -13,13 +13,17 @@ checks and unavailable tools are recorded rather than hidden.
 
 | MuleSoft Mule | 3.x, 4.x | XML namespace `mulesoft.org`; `pom.xml` groupId `org.mule` or `com.mulesoft`
 | Microsoft BizTalk Server | 2004 to 2020 | XML namespace `schemas.microsoft.com/BizTalk`; `.odx`, `.btm`, `.btp` files
-| Apache Camel | 2.x, 3.x | `pom.xml` with older `org.apache.camel` dependencies
+| Apache Camel | 2.x, 3.x | `pom.xml` with older `org.apache.camel` dependencies (without `redhat-` or `fuse-` qualifiers)
 | JBoss Fuse | 6.x, 7.x | `pom.xml` with the `org.jboss.redhat-fuse` BOM or `redhat-`/`fuse-` version qualifiers
 |===
 
+NOTE: Starting with this release, each migration family is managed as a separate migration pack with its own source detection,
+parsers, graph adapters, and version-specific rules. Only one migration scope is active per run. When multiple sources are
+detected (mixed projects), you will be prompted to select one explicitly.
+
 The platform pages describe the artifact formats, the mappings and the known limitations:
-xref:migration-mulesoft.adoc[], xref:migration-biztalk.adoc[] and xref:migration-camel-upgrade.adoc[] (which also
-covers Fuse).
+xref:migration-mulesoft.adoc[], xref:migration-biztalk.adoc[], xref:migration-camel-upgrade.adoc[], and
+xref:migration-fuse.adoc[] (now separate from Camel upgrade).
 
 [[init]]
 == Initialize the project for migration
@@ -34,8 +38,19 @@ cd my-existing-project
 camel-kit init --here --ai claude --source-platform mulesoft
 ----
 
-`--source-platform` accepts `mulesoft`, `biztalk`, `camel` (which also covers Fuse) or `auto`, the default, which
-detects the platform from the sources. `init` adds the agent assets, the MCP configuration, the empty scaffolds
+`--source-platform` accepts `mule`, `biztalk`, `camel-upgrade`, `fuse`, or `auto` (the default), which
+detects the platform from the sources. Each value selects a specific migration pack:
+
+* `mule` - MuleSoft Mule 3.x/4.x to Camel 4 (enabled by default for auto-detection)
+* `biztalk` - Microsoft BizTalk Server to Camel 4
+* `camel-upgrade` - Apache Camel 2.x/3.x to Camel 4 (excludes Fuse)
+* `fuse` - JBoss Fuse 6.x/7.x to Camel 4 (separate from Camel upgrade)
+* `auto` - Automatic detection (default)
+
+When `auto` is used and multiple sources are detected with similar confidence scores, Camel Kit will warn you
+and either select the highest-confidence pack or prompt you to specify one explicitly.
+
+`init` adds the agent assets, the MCP configuration, the empty scaffolds
 (`docs/flows/`, `test/data/`, `schemas/`), `.camel-kit/` and the Maven wrapper files, as described in
 xref:getting-started.adoc#init[Create a project].
 

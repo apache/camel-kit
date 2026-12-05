@@ -17,7 +17,7 @@ import com.github.javaparser.ast.body.*;
 import com.github.javaparser.ast.expr.*;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 
-public class JavaGraphParser implements GraphParser {
+public class JavaGraphParser implements MigrationParser {
 
     private static final Set<String> BEAN_ANNOTATIONS = Set.of(
             "Component", "Service", "Repository", "Controller",
@@ -42,6 +42,16 @@ public class JavaGraphParser implements GraphParser {
             "Thread", "Override", "Deprecated", "SuppressWarnings");
 
     private final List<String> warnings = new ArrayList<>();
+
+    @Override
+    public int apiVersion() {
+        return MigrationParser.API_VERSION;
+    }
+
+    @Override
+    public Set<String> inputExtensions() {
+        return Set.of("java");
+    }
 
     @Override
     public void parse(Path projectRoot, ProjectGraph graph) {

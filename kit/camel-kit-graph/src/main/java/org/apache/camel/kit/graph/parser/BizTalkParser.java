@@ -9,6 +9,7 @@ import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.apache.camel.kit.graph.ProjectGraph;
 import org.apache.camel.kit.graph.parser.biztalk.*;
@@ -25,7 +26,7 @@ import org.apache.camel.kit.graph.parser.biztalk.*;
  * </ul>
  * </p>
  */
-public class BizTalkParser implements GraphParser {
+public class BizTalkParser implements MigrationParser {
 
     private static final int SNIFF_BYTES = 1024;
     private static final String BIZTALK_BINDING_MARKER = "schemas.microsoft.com/BizTalk";
@@ -38,9 +39,25 @@ public class BizTalkParser implements GraphParser {
     private final BizTalkBindingParser bindingParser = new BizTalkBindingParser(warnings::add);
 
     @Override
-    public void parse(Path projectRoot, ProjectGraph graph) {
-        warnings.clear();
-        parseFiles(projectRoot, scannedFilePaths(projectRoot, GraphParser.projectFiles(projectRoot)), graph);
+    public int apiVersion() {
+        return MigrationParser.API_VERSION;
+    }
+
+    @Override
+    public Set<String> inputExtensions() {
+        return Set.of("odx", "btm", "btp", "xml");
+    }
+
+    @Override
+    public boolean acceptsContent(Path file) {
+        String fileName = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (fileName.equals("pom.xml")) {
+            return false;
+        }
+        if (fileName.endsWith(".xml")) {
+            return isBizTalkBindingXml(file);
+        }
+        return true;
     }
 
     @Override
@@ -53,18 +70,6 @@ public class BizTalkParser implements GraphParser {
     @Override
     public List<String> warnings() {
         return List.copyOf(warnings);
-    }
-
-    @Override
-    public List<String> scannedFiles(Path projectRoot) {
-        return GraphParser.relativeFileNames(projectRoot,
-                scannedFilePaths(projectRoot, GraphParser.projectFiles(projectRoot)));
-    }
-
-    @Override
-    public List<Path> scannedFilePaths(Path projectRoot, List<Path> projectFiles) {
-        return GraphParser.findFilePaths(projectRoot, projectFiles, this::isCandidateName).stream()
-                .filter(this::isBizTalkArtifact).toList();
     }
 
     private void parseArtifact(Path projectRoot, Path file, ProjectGraph graph) {

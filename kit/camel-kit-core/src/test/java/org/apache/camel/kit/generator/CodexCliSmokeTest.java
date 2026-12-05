@@ -142,50 +142,58 @@ class CodexCliSmokeTest {
                 workspace,
                 environment);
         Process process = builder.start();
-        StringBuffer stdout = new StringBuffer();
-        LinkedBlockingQueue<String> lines = new LinkedBlockingQueue<>();
-        CompletableFuture<Void> stdoutReader = CompletableFuture.runAsync(() -> readLines(process, stdout, lines));
-        CompletableFuture<String> stderrReader = readAsync(process.getErrorStream());
+        try {
+            StringBuffer stdout = new StringBuffer();
+            LinkedBlockingQueue<String> lines = new LinkedBlockingQueue<>();
+            CompletableFuture<Void> stdoutReader = CompletableFuture.runAsync(() -> readLines(process, stdout, lines));
+            CompletableFuture<String> stderrReader = readAsync(process.getErrorStream());
 
-        try (OutputStreamWriter writer = new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8)) {
-            writeRequest(writer,
-                    "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"camel-kit-smoke\",\"version\":\"1\"}}}");
-            awaitResponse(lines, 1, stdout, stderrReader, process);
+            try (OutputStreamWriter writer
+                    = new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8)) {
+                writeRequest(writer,
+                        "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"camel-kit-smoke\",\"version\":\"1\"}}}");
+                awaitResponse(lines, 1, stdout, stderrReader, process);
 
-            writeRequest(writer, "{\"method\":\"initialized\"}");
-            writeRequest(writer,
-                    "{\"id\":2,\"method\":\"thread/start\",\"params\":{\"cwd\":\""
-                                 + jsonEscape(workspace.toString()) + "\",\"ephemeral\":true}}");
-            JsonNode thread = awaitResponse(lines, 2, stdout, stderrReader, process);
-            assertFalse(thread.has("error"), "Codex app-server could not start an isolated thread");
+                writeRequest(writer, "{\"method\":\"initialized\"}");
+                writeRequest(writer,
+                        "{\"id\":2,\"method\":\"thread/start\",\"params\":{\"cwd\":\""
+                                     + jsonEscape(workspace.toString()) + "\",\"ephemeral\":true}}");
+                JsonNode thread = awaitResponse(lines, 2, stdout, stderrReader, process);
+                assertFalse(thread.has("error"), "Codex app-server could not start an isolated thread");
 
-            writeRequest(writer,
-                    "{\"id\":3,\"method\":\"skills/list\",\"params\":{\"cwds\":[\""
-                                 + jsonEscape(workspace.toString()) + "\"],\"forceReload\":true}}");
-            JsonNode response = awaitResponse(lines, 3, stdout, stderrReader, process);
-            assertFalse(response.has("error"), "Codex app-server could not list repository skills");
+                writeRequest(writer,
+                        "{\"id\":3,\"method\":\"skills/list\",\"params\":{\"cwds\":[\""
+                                     + jsonEscape(workspace.toString()) + "\"],\"forceReload\":true}}");
+                JsonNode response = awaitResponse(lines, 3, stdout, stderrReader, process);
+                assertFalse(response.has("error"), "Codex app-server could not list repository skills");
 
-            writer.close();
-            assertTrue(process.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS),
-                    "Codex app-server did not exit after stdin closed");
-            stdoutReader.join();
-            String stderr = stderrReader.join();
-            assertEquals(0, process.exitValue(), "Codex app-server exited unsuccessfully");
-            assertEquals(expectMalformedAgentWarning,
-                    stderr.contains("Ignoring malformed agent role definition"),
-                    expectMalformedAgentWarning
-                            ? "Codex did not inspect project custom-agent definitions"
-                            : "Codex rejected a generated custom agent definition");
-            if (expectMalformedAgentWarning) {
-                assertTrue(stderr.contains("duplicate agent role name `camel_implementer`"),
-                        "Codex did not parse the generated custom-agent role name");
-                assertEquals(1,
-                        stderr.lines()
-                                .filter(line -> line.contains("Ignoring malformed agent role definition"))
-                                .count(),
-                        "Codex rejected another generated custom-agent definition");
+                writer.close();
+                assertTrue(process.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS),
+                        "Codex app-server did not exit after stdin closed");
+                stdoutReader.join();
+                String stderr = stderrReader.join();
+                assertEquals(0, process.exitValue(), "Codex app-server exited unsuccessfully");
+                assertEquals(expectMalformedAgentWarning,
+                        stderr.contains("Ignoring malformed agent role definition"),
+                        expectMalformedAgentWarning
+                                ? "Codex did not inspect project custom-agent definitions"
+                                : "Codex rejected a generated custom agent definition");
+                if (expectMalformedAgentWarning) {
+                    assertTrue(stderr.contains("duplicate agent role name `camel_implementer`"),
+                            "Codex did not parse the generated custom-agent role name");
+                    assertEquals(1,
+                            stderr.lines()
+                                    .filter(line -> line.contains("Ignoring malformed agent role definition"))
+                                    .count(),
+                            "Codex rejected another generated custom-agent definition");
+                }
+                return response.path("result");
             }
-            return response.path("result");
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+            }
         }
     }
 

@@ -15,7 +15,7 @@ import org.w3c.dom.*;
 import org.apache.camel.kit.graph.ProjectGraph;
 import org.apache.camel.kit.graph.model.*;
 
-public class XmlRouteParser implements GraphParser {
+public class XmlRouteParser implements MigrationParser {
 
     private static final int SNIFF_BYTES = 1024;
 
@@ -24,6 +24,16 @@ public class XmlRouteParser implements GraphParser {
             "transform", "bean", "process", "enrich", "log", "groovy", "script");
 
     private final List<String> warnings = new ArrayList<>();
+
+    @Override
+    public int apiVersion() {
+        return MigrationParser.API_VERSION;
+    }
+
+    @Override
+    public Set<String> inputExtensions() {
+        return Set.of("xml");
+    }
 
     @Override
     public void parse(Path projectRoot, ProjectGraph graph) {

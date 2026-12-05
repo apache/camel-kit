@@ -159,7 +159,7 @@ class GraphInputBoundaryTest {
         Path link = Files.createSymbolicLink(root.resolve("link"), outsideChild);
         Path input = link.resolve("../application.properties");
         assertEquals(root.resolve("application.properties"), input.normalize());
-        assertEquals(outside.resolve("application.properties"), input.toRealPath());
+        assertEquals(outside.resolve("application.properties").toRealPath(), input.toRealPath());
         ProjectGraph graph = new ProjectGraph();
 
         assertThrows(IllegalArgumentException.class,

@@ -54,11 +54,32 @@
         <module>camel-kit-main</module>
         <module>camel-kit-core</module>
         <module>camel-kit-graph</module>
+        <module>camel-kit-packs</module>
         <module>camel-kit-ship-resolver</module>
         <module>camel-jbang-plugin-kit</module>
     </modules>
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.apache.camel</groupId>
+                <artifactId>camel-kit-packs-mule</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.camel</groupId>
+                <artifactId>camel-kit-packs-biztalk</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.camel</groupId>
+                <artifactId>camel-kit-packs-camel-upgrade</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.camel</groupId>
+                <artifactId>camel-kit-packs-fuse</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.aesh</groupId>
                 <artifactId>aesh</artifactId>

@@ -44,6 +44,11 @@ class ShipCommandTest {
     @TempDir
     Path tempDir;
 
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() throws Exception {
+        tempDir = tempDir.toRealPath();
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "bob2-native", "copilot-native", "claude-native", "codex-native", "antigravity-native", "qwen-native",

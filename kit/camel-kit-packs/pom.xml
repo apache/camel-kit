@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.apache.camel</groupId>
+        <artifactId>camel-kit</artifactId>
+        <version>0.4.2-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>camel-kit-packs</artifactId>
+    <packaging>pom</packaging>
+    <name>Camel Kit :: Migration Packs</name>
+    <description>Migration pack architecture for Mule, BizTalk, Camel upgrade, and Fuse</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.11.4</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <modules>
+        <module>mule-migration-pack</module>
+        <module>biztalk-migration-pack</module>
+        <module>camel-upgrade-pack</module>
+        <module>fuse-migration-pack</module>
+    </modules>
+
+</project>

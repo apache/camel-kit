@@ -12,7 +12,7 @@ import org.apache.camel.kit.graph.ProjectGraph;
 import org.apache.camel.kit.graph.adapter.mule.MuleGraphAdapter;
 import org.apache.camel.kit.graph.model.GraphNode;
 
-public class DataWeaveParser implements GraphParser {
+public class DataWeaveParser implements MigrationParser {
 
     /**
      * Resource roots stripped from node IDs so a script's ID matches the classpath path Mule flows use to reference it
@@ -28,18 +28,13 @@ public class DataWeaveParser implements GraphParser {
     private static final Pattern FIELD_ACCESS = Pattern.compile("(?:payload|vars)(?:\\.\\w+)+");
 
     @Override
-    public void parse(Path projectRoot, ProjectGraph graph) {
-        parseFiles(projectRoot, scannedFilePaths(projectRoot, GraphParser.projectFiles(projectRoot)), graph);
+    public int apiVersion() {
+        return API_VERSION;
     }
 
     @Override
-    public List<String> scannedFiles(Path projectRoot) {
-        return GraphParser.findFiles(projectRoot, DataWeaveParser::isDataWeaveFile);
-    }
-
-    @Override
-    public List<Path> scannedFilePaths(Path projectRoot, List<Path> projectFiles) {
-        return GraphParser.findFilePaths(projectRoot, projectFiles, DataWeaveParser::isDataWeaveFile);
+    public Set<String> inputExtensions() {
+        return Set.of("dwl");
     }
 
     @Override

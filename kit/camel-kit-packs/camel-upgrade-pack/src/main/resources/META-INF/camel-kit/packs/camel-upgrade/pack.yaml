@@ -1,0 +1,8 @@
+id: camel-upgrade
+schema: 1
+add:
+  provider/camel:
+    contract: 1
+    provider:
+      service: org.apache.camel.kit.graph.model.GraphTypeAdapter
+      implementation: org.apache.camel.kit.graph.adapter.camel.CamelGraphAdapter

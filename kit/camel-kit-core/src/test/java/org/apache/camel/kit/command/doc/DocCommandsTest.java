@@ -141,7 +141,7 @@ class DocCommandsTest {
         }
         var error = new StringWriter();
         cli.setErr(new PrintWriter(error));
-        Path missing = tempDir.resolveSibling(tempDir.getFileName() + "-missing").resolve(draft.getFileName());
+        Path missing = tempDir.resolve("missing").resolve(draft.getFileName());
         assertEquals(1, cli.execute("--project", tempDir.toString(), "--input", missing.toString()));
         assertTrue(error.toString().contains("Validation path does not exist"), error::toString);
         Path traversal = docs.resolve("../docs").resolve(draft.getFileName());
