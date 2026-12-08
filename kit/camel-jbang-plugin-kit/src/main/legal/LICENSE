@@ -1,7 +1,7 @@
-This plugin bundles TamboUI, ascii-table, SLF4J and Checker Qual under the MIT
-license and the ANTLR runtime under BSD-3-Clause. The full SLF4J and Checker
-Qual notices are in the corresponding JAR directories listed below. Groovy,
-Jackson and Plexus include additional notices in their listed resources.
+This plugin bundles TamboUI, ascii-table and SLF4J under the MIT license.
+TomlJ includes the ANTLR runtime under BSD-3-Clause. The full SLF4J notice
+is in its JAR directory listed below. Groovy, Jackson and Plexus include
+additional notices in their listed resources.
 JavaParser is used under its Apache-2.0 option. Licensing for the embedded Ship
 Resolver and its relocated dependencies is in its listed META-INF/LICENSE.
 
@@ -41,7 +41,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-ANTLR 4 runtime 4.11.1, BSD-3-Clause
+TomlJ 2.2.0 (Apache-2.0) bundles ANTLR 4 runtime 4.13.2 (BSD-3-Clause)
 https://github.com/antlr/antlr4
 
 Copyright (c) 2012-2022 The ANTLR Project. All rights reserved.

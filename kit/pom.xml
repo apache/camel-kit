@@ -20,7 +20,6 @@
         <jackson.version>${ship.evidence.jackson-yaml.version}</jackson.version>
         <jline.version>4.7.1</jline.version>
         <tamboui.version>0.7.0</tamboui.version>
-        <tomlj.version>2.2.0</tomlj.version>
         <quarkus.version>3.20.2.2</quarkus.version>
         <quarkus-mcp.version>1.6.1</quarkus-mcp.version>
         <camel.version>${camel.main.version}</camel.version>
@@ -43,6 +42,7 @@
         <maven.failsafe.plugin.version>3.5.4</maven.failsafe.plugin.version>
         <slf4j.version>2.0.20</slf4j.version>
         <json.schema.validator.version>2.0.4</json.schema.validator.version>
+        <tomlj.version>2.2.0</tomlj.version>
         <!-- END distribution property mirrors -->
         <!-- Code quality -->
     </properties>
