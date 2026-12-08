@@ -40,6 +40,8 @@ class JvmPayloadRequestTest {
         assertTrue(citrus.roots().contains("org.citrusframework:citrus-junit-jupiter:" + CITRUS_VERSION));
         assertTrue(citrus.roots().contains("org.citrusframework:citrus-yaml:" + CITRUS_VERSION));
         assertTrue(citrus.roots().contains("org.citrusframework:citrus-camel:" + CITRUS_VERSION));
+        assertTrue(main.roots().contains("com.fasterxml.jackson.core:jackson-annotations:"
+                                         + required("ship.evidence.jackson-annotations.version")));
         assertTrue(main.roots().contains("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:"
                                          + required("ship.evidence.jackson-yaml.version")));
         assertTrue(main.roots().contains("org.yaml:snakeyaml:" + required("ship.evidence.snakeyaml.version")));

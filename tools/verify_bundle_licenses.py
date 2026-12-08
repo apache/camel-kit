@@ -53,7 +53,8 @@ if __name__ == "__main__":
            ["QOS.ch", "INRIA", "Sonatype", "/licenses/extreme.indiana.edu.license.TXT"])
     verify("kit/camel-jbang-plugin-kit", "META-INF/LICENSE", "META-INF/NOTICE",
            ["Copyright TamboUI Contributors", "Copyright 2017-2026 freva", "The ANTLR Project",
-            "/META-INF/thirdparty-LICENSE"])
+            "/META-INF/FastDoubleParser-LICENSE", "/META-INF/FastDoubleParser-ThirdParty-LICENSE",
+            "/META-INF/Schubfach-LICENSE"])
     verify("knowledge/mcp", "LICENSE.txt", "NOTICE.txt",
            ["Microsoft Corporation", "Azul Systems", "/ThirdPartyNotices.txt", "/META-INF/NOTICE.md",
             "META-INF/licenses/jna-libffi.txt", "META-INF/licenses/mingw-w64-runtime.txt",

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 class BundleLicenses {
     private static final Pattern NOTICE = Pattern.compile("(?i)(?:META-INF/)?NOTICE(\\.(txt|md))?");
     private static final Pattern LICENSE = Pattern.compile("(?i)(?:META-INF/)?(?:licenses?/[^/]+|licen[cs]e([.-][^/]+)?|copying(\\.[^/]+)?"
-            + "|third[-_ ]?party[^/]*|(?:asl|lgpl|gpl)[-0-9.]+(\\.txt)?)");
+            + "|[^/]+[-_]licen[cs]e(?:\\.(?:txt|md))?|third[-_ ]?party[^/]*|(?:asl|lgpl|gpl)[-0-9.]+(\\.txt)?)");
 
     private static final Pattern PRIMARY_LICENSE = Pattern.compile("(?i)(?:META-INF/)?(?:licen[cs]e(?:\\.(?:txt|md))?|copying(?:\\.txt)?)");
 

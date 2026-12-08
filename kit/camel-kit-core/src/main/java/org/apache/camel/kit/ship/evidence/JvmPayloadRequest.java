@@ -172,7 +172,7 @@ public record JvmPayloadRequest(
 
     private static List<DependencyRoot> launcherYamlRoots() {
         return List.of(
-                root("com.fasterxml.jackson.core", "jackson-annotations", POLICY.jacksonYamlVersion()),
+                root("com.fasterxml.jackson.core", "jackson-annotations", POLICY.jacksonAnnotationsVersion()),
                 root("com.fasterxml.jackson.core", "jackson-core", POLICY.jacksonYamlVersion()),
                 root("com.fasterxml.jackson.core", "jackson-databind", POLICY.jacksonYamlVersion()),
                 root("com.fasterxml.jackson.dataformat", "jackson-dataformat-yaml", POLICY.jacksonYamlVersion()),
@@ -361,10 +361,12 @@ public record JvmPayloadRequest(
             List<String> yamlValidatorVersions,
             Properties properties,
             String jacksonYamlVersion,
+            String jacksonAnnotationsVersion,
             String snakeyamlVersion) {
 
         private static final String VALIDATOR_VERSIONS = "ship.evidence.camel-yaml-validator.supported";
         private static final String JACKSON_VERSION = "ship.evidence.jackson-yaml.version";
+        private static final String JACKSON_ANNOTATIONS_VERSION = "ship.evidence.jackson-annotations.version";
         private static final String SNAKEYAML_VERSION = "ship.evidence.snakeyaml.version";
         private static final String NETWORKNT_ITU_VERSION = "ship.evidence.camel-yaml-validator.networknt-itu.version";
         private static final String NETWORKNT_SLF4J_VERSION
@@ -396,6 +398,7 @@ public record JvmPayloadRequest(
                     versions,
                     properties,
                     requiredRelease(properties, JACKSON_VERSION),
+                    requiredRelease(properties, JACKSON_ANNOTATIONS_VERSION),
                     requiredRelease(properties, SNAKEYAML_VERSION));
         }
 

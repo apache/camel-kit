@@ -42,7 +42,7 @@ class BundleLicensesTest(unittest.TestCase):
 
     def test_requires_a_primary_license_or_reviewed_coordinate(self):
         for files in ({}, {"NOTICE": "an attribution"}, {"ThirdPartyNotices.txt": "embedded terms"},
-                      {"META-INF/LICENSE": " \n\t"}):
+                      {"META-INF/FastDoubleParser-LICENSE": "embedded terms"}, {"META-INF/LICENSE": " \n\t"}):
             with self.subTest(files=files):
                 result = self.assemble(files)
                 self.assertNotEqual(result.returncode, 0)

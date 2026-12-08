@@ -17,7 +17,7 @@
     <description>Design Apache Camel Integrations with AI</description>
     <properties>
         <ascii-table.version>1.9.0</ascii-table.version>
-        <jackson.version>2.23.0</jackson.version>
+        <jackson.version>${ship.evidence.jackson-yaml.version}</jackson.version>
         <jline.version>4.7.1</jline.version>
         <tamboui.version>0.7.0</tamboui.version>
         <tomlj.version>1.1.1</tomlj.version>
@@ -34,7 +34,7 @@
         <camel.cli.version>4.24.0</camel.cli.version>
         <camel.cli.jline.version>4.7.0</camel.cli.jline.version>
         <aesh.version>3.19.2</aesh.version>
-        <ship.evidence.jackson-yaml.version>2.19.2</ship.evidence.jackson-yaml.version>
+        <ship.evidence.jackson-yaml.version>2.23.0</ship.evidence.jackson-yaml.version>
         <maven.resolver.version>1.9.27</maven.resolver.version>
         <maven.provider.version>3.9.12</maven.provider.version>
         <maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
@@ -70,14 +70,11 @@
                 <version>${ascii-table.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
                 <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.dataformat</groupId>
-                <artifactId>jackson-dataformat-yaml</artifactId>
-                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>com.networknt</groupId>
