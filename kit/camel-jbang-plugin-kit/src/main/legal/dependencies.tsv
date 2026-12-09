@@ -13,5 +13,6 @@ io.smallrye.common:smallrye-common-annotation	*	Apache-2.0
 io.smallrye.reactive:mutiny	*	Apache-2.0
 org.jboss.logging:jboss-logging	*	Apache-2.0
 org.jctools:jctools-core	*	Apache-2.0
+org.snakeyaml:snakeyaml-engine	*	Apache-2.0
 org.tomlj:tomlj	2.2.0	TomlJ {version} (Apache-2.0) bundles ANTLR 4 runtime 4.13.2 (BSD-3-Clause)
 org.yaml:snakeyaml	*	Apache-2.0

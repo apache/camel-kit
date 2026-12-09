@@ -11,7 +11,6 @@ import org.apache.camel.kit.ship.ShipArtifactLimits;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -21,18 +20,13 @@ class ShipCamelYamlValidateMainTest {
     Path project;
 
     @Test
-    void enforcesTheCanonicalAggregateRouteYamlByteLimitAtItsBoundary() throws Exception {
-        Path accepted = write("accepted.camel.yaml", padWithComment(
-                validRoute(), ShipArtifactLimits.MAX_ROUTE_YAML_BYTES));
-        assertEquals(ShipArtifactLimits.MAX_ROUTE_YAML_BYTES, Files.size(accepted));
-        assertDoesNotThrow(() -> ShipCamelYamlValidateMain.validate(
-                project, List.of(accepted.toString())));
-
+    void rejectsRoutesOverTheCanonicalByteLimitBeforeParsing() throws Exception {
         Path rejected = write("rejected.camel.yaml", padWithComment(
                 validRoute(), ShipArtifactLimits.MAX_ROUTE_YAML_BYTES + 1));
         assertEquals(ShipArtifactLimits.MAX_ROUTE_YAML_BYTES + 1L, Files.size(rejected));
-        assertThrows(IOException.class, () -> ShipCamelYamlValidateMain.validate(
+        IOException error = assertThrows(IOException.class, () -> ShipCamelYamlValidateMain.validate(
                 project, List.of(rejected.toString())));
+        assertEquals("YAML route is outside the accepted snapshot or unsafe: " + rejected, error.getMessage());
     }
 
     private Path write(String name, String content) throws IOException {

@@ -132,6 +132,16 @@ class ArtifactManifestReaderTest {
     }
 
     @Test
+    void rejectsExcessiveNestingDuringParsing() throws Exception {
+        Path file = Files.writeString(temporaryDirectory.resolve("manifest.json"),
+                "[".repeat(101) + "0" + "]".repeat(101));
+
+        IOException error = assertThrows(IOException.class,
+                () -> ArtifactManifestReader.read(temporaryDirectory, file));
+        assertEquals("Artifact manifest is not strict JSON", error.getMessage());
+    }
+
+    @Test
     void rejectsInvalidUtf8() throws Exception {
         Path candidate = Files.createDirectory(temporaryDirectory.resolve("candidate"));
         Path file = Files.write(candidate.resolve("artifact-manifest.json"),

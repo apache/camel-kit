@@ -12,16 +12,16 @@ import java.util.stream.Stream;
 
 import org.apache.camel.kit.ship.artifact.ArtifactManifest;
 
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.dialect.Draft202012;
 import com.networknt.schema.resource.SchemaLoader;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,8 +39,8 @@ class ShipSchemaResourceTest {
     void schemasAreClosedVersionedDraft202012Documents() throws Exception {
         for (String file : FILES) {
             JsonNode schema = readSchema(file);
-            assertEquals(DRAFT_2020_12, schema.path("$schema").asText(), file);
-            assertEquals(ID_BASE + file, schema.path("$id").asText(), file);
+            assertEquals(DRAFT_2020_12, schema.path("$schema").asString(), file);
+            assertEquals(ID_BASE + file, schema.path("$id").asString(), file);
             assertStrictObjectSchemas(schema, file);
         }
     }
@@ -76,8 +76,8 @@ class ShipSchemaResourceTest {
     @Test
     void retainedSchemasRejectUnsafePaths() throws Exception {
         Schema routePath = compiledSchema("artifact-manifest.schema.json#/$defs/routeArtifact/properties/path");
-        assertTrue(routePath.validate(MAPPER.getNodeFactory().textNode("routes/orders.camel.yaml")).isEmpty());
-        assertTrue(routePath.validate(MAPPER.getNodeFactory().textNode("a".repeat(4085) + ".camel.yaml")).isEmpty());
+        assertTrue(routePath.validate(MAPPER.getNodeFactory().stringNode("routes/orders.camel.yaml")).isEmpty());
+        assertTrue(routePath.validate(MAPPER.getNodeFactory().stringNode("a".repeat(4085) + ".camel.yaml")).isEmpty());
         for (String invalid : List.of(
                 "../../outside.camel.yaml",
                 "/absolute.camel.yaml",
@@ -85,7 +85,7 @@ class ShipSchemaResourceTest {
                 "routes//orders.camel.yaml",
                 "routes/orders.yaml",
                 "a".repeat(4086) + ".camel.yaml")) {
-            assertFalse(routePath.validate(MAPPER.getNodeFactory().textNode(invalid)).isEmpty(), invalid);
+            assertFalse(routePath.validate(MAPPER.getNodeFactory().stringNode(invalid)).isEmpty(), invalid);
         }
     }
 
@@ -124,13 +124,13 @@ class ShipSchemaResourceTest {
 
     private static void assertStrictObjectSchemas(JsonNode node, String path) {
         if (node.isObject()) {
-            if ("object".equals(node.path("type").asText())) {
+            if ("object".equals(node.path("type").asString(""))) {
                 assertFalse(node.path("additionalProperties").asBoolean(true),
                         path + " must reject unknown fields");
                 assertEquals(fieldNames(node.path("properties")), textValues(node.path("required")),
                         path + " must require every declared wire field");
             }
-            node.fields().forEachRemaining(
+            node.properties().forEach(
                     entry -> assertStrictObjectSchemas(entry.getValue(), path + "/" + entry.getKey()));
         } else if (node.isArray()) {
             node.forEach(child -> assertStrictObjectSchemas(child, path));
@@ -149,15 +149,13 @@ class ShipSchemaResourceTest {
     }
 
     private static Set<String> fieldNames(JsonNode object) {
-        Set<String> fields = new LinkedHashSet<>();
-        object.fieldNames().forEachRemaining(fields::add);
-        return fields;
+        return Set.copyOf(object.propertyNames());
     }
 
     private static Set<String> textValues(JsonNode array) {
         Set<String> values = new LinkedHashSet<>();
         if (array.isArray()) {
-            array.forEach(value -> values.add(value.asText()));
+            array.forEach(value -> values.add(value.asString()));
         }
         return values;
     }

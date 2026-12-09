@@ -16,19 +16,20 @@ import java.util.Objects;
 import org.apache.camel.kit.ship.ShipDigest;
 import org.apache.camel.kit.ship.security.ProjectEvidenceFiles;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.dialect.Draft202012;
 import com.networknt.schema.resource.SchemaLoader;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.cfg.EnumFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Strictly reads a controller-owned artifact manifest from a candidate workspace. */
 public final class ArtifactManifestReader {
@@ -37,7 +38,7 @@ public final class ArtifactManifestReader {
     private static final String SCHEMA_ID
             = "https://github.com/luigidemasi/camel-kit/schemas/ship/v1/artifact-manifest.schema.json";
     private static final String SCHEMA_RESOURCE = "ship/schema/artifact-manifest.schema.json";
-    private static final ObjectMapper JSON = new ObjectMapper(
+    private static final JsonMapper JSON = JsonMapper.builder(
             JsonFactory.builder()
                     .streamReadConstraints(StreamReadConstraints.builder()
                             .maxNestingDepth(100)
@@ -45,13 +46,15 @@ public final class ArtifactManifestReader {
                             .build())
                     .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                     .build())
+            .configureForJackson2()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-            .enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+            .enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
-            .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS);
+            .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+            .build();
 
     private ArtifactManifestReader() {
     }
@@ -66,7 +69,7 @@ public final class ArtifactManifestReader {
         JsonNode document;
         try {
             document = JSON.readTree(text);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IOException("Artifact manifest is not strict JSON");
         }
         if (document == null) {
@@ -86,7 +89,7 @@ public final class ArtifactManifestReader {
             return new Document(
                     JSON.treeToValue(document, ArtifactManifest.class),
                     ShipDigest.sha256(encoded));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IOException("Artifact manifest cannot be decoded");
         }
     }

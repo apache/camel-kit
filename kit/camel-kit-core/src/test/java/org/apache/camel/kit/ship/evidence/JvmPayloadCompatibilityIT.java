@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
+import org.apache.camel.kit.ship.ShipArtifactLimits;
 import org.apache.camel.kit.ship.artifact.CitrusDependencyPolicy;
 import org.apache.camel.kit.ship.catalog.CatalogUsageRecord.RuntimeDependency;
 import org.apache.camel.kit.ship.resolver.ShipMavenResolver;
@@ -118,7 +120,7 @@ class JvmPayloadCompatibilityIT {
 
     private void requirePayloads(String camelVersion, String citrusVersion) throws Exception {
         Path workspace = Files.createDirectory(directory.resolve("workspace"));
-        Files.writeString(workspace.resolve("orders.camel.yaml"), """
+        Path route = Files.writeString(workspace.resolve("orders.camel.yaml"), """
                 - route:
                     id: orders
                     from:
@@ -127,6 +129,12 @@ class JvmPayloadCompatibilityIT {
                         - setBody:
                             simple: accepted-order
                 """);
+        // Validate the byte limit with the schema validator shipped for each supported Camel version.
+        Path validatorWorkspace = Files.createDirectory(directory.resolve("validator-workspace"));
+        Path boundary = Files.copy(route, validatorWorkspace.resolve("orders.camel.yaml"));
+        int padding = Math.toIntExact(ShipArtifactLimits.MAX_ROUTE_YAML_BYTES - Files.size(boundary));
+        Files.writeString(boundary, "#" + "x".repeat(padding - 2) + "\n", StandardOpenOption.APPEND);
+        assertEquals(ShipArtifactLimits.MAX_ROUTE_YAML_BYTES, Files.size(boundary));
         Files.writeString(workspace.resolve("orders.camel.it.yaml"), """
                 name: orders-behavior
                 actions:
@@ -173,8 +181,17 @@ class JvmPayloadCompatibilityIT {
         for (JvmPayloadRequest request : requests) {
             Path root = Files.createDirectory(directory.resolve(request.kind().id()));
             Path payload = JvmPayloadArchive.materialize(root, request);
+            Path acceptedWorkspace = request.kind() == JvmPayloadRequest.Kind.CAMEL_YAML_VALIDATE
+                    ? validatorWorkspace : workspace;
             for (String pathSuffix : List.of("-plain", " with spaces")) {
-                requireIsolatedLaunch(payload, workspace, request, functionalArguments(request), pathSuffix);
+                requireIsolatedLaunch(payload, acceptedWorkspace, request, functionalArguments(request), pathSuffix,
+                        null);
+            }
+            if (request.kind() == JvmPayloadRequest.Kind.CAMEL_YAML_VALIDATE) {
+                Files.writeString(boundary, "\n", StandardOpenOption.APPEND);
+                assertEquals(ShipArtifactLimits.MAX_ROUTE_YAML_BYTES + 1L, Files.size(boundary));
+                requireIsolatedLaunch(payload, validatorWorkspace, request, functionalArguments(request), "-oversized",
+                        "YAML route is outside the accepted snapshot or unsafe: orders.camel.yaml");
             }
         }
     }
@@ -196,7 +213,7 @@ class JvmPayloadCompatibilityIT {
             Path workspace,
             JvmPayloadRequest request,
             List<String> launcherArguments,
-            String pathSuffix)
+            String pathSuffix, String expectedError)
             throws Exception {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java").toRealPath();
         Path acceptedRoot = workspace.toRealPath();
@@ -249,7 +266,12 @@ class JvmPayloadCompatibilityIT {
         String output = capturedStdout.text() + capturedStderr.text();
         assertFalse(capturedStdout.truncated() || capturedStderr.truncated(),
                 "Isolated payload output exceeded " + MAX_RETAINED_OUTPUT_BYTES + " bytes per stream\n" + output);
-        assertEquals(0, process.exitValue(), output);
+        if (expectedError == null) {
+            assertEquals(0, process.exitValue(), output);
+        } else {
+            assertNotEquals(0, process.exitValue(), output);
+            assertTrue(output.contains(expectedError), output);
+        }
     }
 
     private static CapturedOutput drain(InputStream input) throws IOException {
