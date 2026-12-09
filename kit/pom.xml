@@ -20,7 +20,7 @@
         <jackson.version>${ship.evidence.jackson-yaml.version}</jackson.version>
         <jline.version>4.7.1</jline.version>
         <tamboui.version>0.7.0</tamboui.version>
-        <quarkus.version>3.20.2.2</quarkus.version>
+        <quarkus.version>4.0.1</quarkus.version>
         <quarkus-mcp.version>1.6.1</quarkus-mcp.version>
         <camel.version>${camel.main.version}</camel.version>
         <!-- BEGIN distribution property mirrors
