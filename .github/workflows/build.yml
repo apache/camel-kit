@@ -61,6 +61,11 @@ jobs:
           ./mvnw -B -N dependency:copy -Dmdep.useBaseVersion=true -Dartifact="org.apache.camel:camel-launcher:$host_version:zip:bin" -DoutputDirectory="$RUNNER_TEMP"
           unzip -q "$RUNNER_TEMP/camel-launcher-$host_version-bin.zip" -d "$RUNNER_TEMP/kit-host"
           launcher="$RUNNER_TEMP/kit-host/camel-launcher-$host_version/bin/camel.sh"
+          host_lib="$RUNNER_TEMP/kit-host/camel-launcher-$host_version/lib"
+          aesh_version=$(sed -n 's/^aesh.version=//p' distribution.properties)
+          jline_version=$(sed -n 's/^camel.cli.jline.version=//p' distribution.properties)
+          test -f "$host_lib/aesh-$aesh_version.jar"
+          test -f "$host_lib/jline-$jline_version.jar"
           chmod +x "$launcher"
           common=(--plugin "org.apache.camel:camel-jbang-plugin-kit:$kit_version" --maven-repository "$HOME/.m2/repository")
           PATH="$JAVA_HOME/bin:/usr/bin:/bin" python3 tools/verify_camel_launcher.py --launcher "$launcher" \

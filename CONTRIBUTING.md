@@ -83,7 +83,7 @@ For IntelliJ IDEA or Eclipse:
 CLI commands use Aesh's one-shot argv runtime. Keep error output on stderr, return 2 for invalid usage before
 performing side effects, and keep service/controller logic independent of parsing. `camel.cli.version` pins
 the Camel JBang plugin host; `camel.main.version` continues to select the generated integration runtime.
-The current plugin build targets the Aesh-based Camel 4.24.0 host and requires Java 21 or later.
+The current plugin build targets the Camel 4.25.0-SNAPSHOT host with Aesh 3.19.3 and requires Java 21 or later.
 Kit and Knowledge also require Java 21 or later. CI covers Java 21 and 25, including the plugin. The plugin cannot load in older Picocli hosts.
 
 ## Project Structure

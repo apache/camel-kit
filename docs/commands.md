@@ -1285,7 +1285,7 @@ camel-kit init my-project --ai claude
 ### Development CLI parser and host compatibility
 
 Development builds use Aesh. The plugin targets the Camel host selected by `camel.cli.version` in
-`distribution.properties` (the Aesh-based 4.24.0 line, requiring Java 21+); `camel.main.version` still controls generated integrations.
+`distribution.properties` (the 4.25.0 development snapshot, requiring Java 21+); `camel.main.version` still controls generated integrations.
 See the [installation guide](modules/ROOT/pages/getting-started.adoc#cli-host).
 Standalone Ship preserves literal `@` values. The new plugin follows Camel's argument-file policy: use
 `--text @@literal` or `--text=@literal` to pass `@literal`; shell quotes alone do not prevent expansion.

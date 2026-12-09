@@ -30,7 +30,7 @@ asciidoc:
     camel-kit-knowledge-version: 0.0.2
     camel-version: 4.22.1
     camel-mcp-version: 4.22.3
-    camel-cli-version: 4.24.0
+    camel-cli-version: 4.25.0-SNAPSHOT
     camel-quarkus-version: 4.18.3
     quarkus-platform-version: 3.33.3.2
     maven-dependency-plugin-version: 3.8.1

@@ -46,7 +46,7 @@ requirements. Container-free checks can run without Docker.
 == Initialize through Camel Launcher
 
 Backend selection is available in the development Kit. Install a full JDK 21 or later and build Kit using
-the instructions below. The Java source launcher requires the `jdk.compiler` module. The development plugin requires an Aesh-compatible Camel 4.24 host.
+the instructions below. The Java source launcher requires the `jdk.compiler` module. The development plugin targets the Camel CLI `{camel-cli-version}` host.
 Run these commands with that distribution's script. In PowerShell, invoke `& 'C:\path to Camel\bin\camel.bat'`
 in place of the quoted Unix path.
 
@@ -74,7 +74,7 @@ Check the installed plugin GAV and the pack selection if you see that diagnostic
 
 Doctor warns about a runtime version mismatch during planning. Once the workspace contains a Main project, a mismatch fails the check. Before running Doctor on a Main project, set `CAMEL_KIT_LAUNCHER` to the executable that matches the project Camel version.
 Camel 4.22.1 and the development Kit plugin use different plugin APIs. If you use both under one account,
-keep the 4.24 Kit host in your regular Java home and isolate the 4.22.1 runtime's plugin registry.
+keep the `{camel-cli-version}` Kit host in your regular Java home and isolate the 4.22.1 runtime's plugin registry.
 For example, save this executable script outside the project and point `CAMEL_KIT_LAUNCHER` at it.
 Set the JAR path to the one in your Launcher distribution.
 
@@ -217,6 +217,14 @@ release coordinates; this page is updated with it.
 
 The development CLI uses Aesh in both entry points. To test a source build or Kit snapshot,
 use Camel CLI `{camel-cli-version}` with Java 21 or later. Older Picocli-based hosts cannot load the new plugin. These requirements do not change the released {camel-kit-version} plugin.
+
+The development host is available from the Apache snapshot repository. To run it through JBang:
+
+[source,bash,subs="attributes+"]
+----
+jbang run --repos maven-central=https://repo.maven.apache.org/maven2/,apache-snapshots=https://repository.apache.org/snapshots \
+  --main main.CamelJBang org.apache.camel:camel-jbang-main:{camel-cli-version} kit --help
+----
 
 The standalone `camel-kit` launcher and source-built Knowledge also require Java 21 or later.
 Standalone Kit supplies its own parser and does not require a Camel host to parse commands.
