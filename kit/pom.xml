@@ -16,7 +16,7 @@
     <name>Camel Kit</name>
     <description>Design Apache Camel Integrations with AI</description>
     <properties>
-        <ascii-table.version>1.9.0</ascii-table.version>
+        <ascii-table.version>1.13.0</ascii-table.version>
         <jackson.version>${ship.evidence.jackson-yaml.version}</jackson.version>
         <jline.version>4.7.1</jline.version>
         <tamboui.version>0.7.0</tamboui.version>
