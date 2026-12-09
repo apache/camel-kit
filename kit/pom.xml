@@ -34,7 +34,7 @@
         <camel.cli.jline.version>4.7.0</camel.cli.jline.version>
         <aesh.version>3.19.3</aesh.version>
         <ship.evidence.jackson-yaml.version>2.23.0</ship.evidence.jackson-yaml.version>
-        <maven.resolver.version>1.9.27</maven.resolver.version>
+        <maven.resolver.version>2.0.26</maven.resolver.version>
         <maven.provider.version>3.10.2</maven.provider.version>
         <maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
         <maven.shade.plugin.version>3.6.2</maven.shade.plugin.version>

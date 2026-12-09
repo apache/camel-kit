@@ -146,7 +146,7 @@
         <!-- The reactor substitutes the resolver's unshaded target/classes for its packaged JAR. -->
         <dependency>
             <groupId>org.apache.maven.resolver</groupId>
-            <artifactId>maven-resolver-supplier</artifactId>
+            <artifactId>maven-resolver-supplier-mvn3</artifactId>
             <version>${maven.resolver.version}</version>
             <scope>test</scope>
         </dependency>

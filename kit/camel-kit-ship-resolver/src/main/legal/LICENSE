@@ -4,10 +4,10 @@ Commons and Plexus licensing files are listed below, including the additional
 licenses for code included by Plexus.
 
 Eclipse Sisu annotation source (including the original copyright notices):
-https://repo.maven.apache.org/maven2/org/eclipse/sisu/org.eclipse.sisu.inject/0.9.0.M4/org.eclipse.sisu.inject-0.9.0.M4-sources.jar
-Copyright (c) 2010-2024 Sonatype, Inc. and others.
+https://repo.maven.apache.org/maven2/org/eclipse/sisu/org.eclipse.sisu.inject/1.1.2/org.eclipse.sisu.inject-1.1.2-sources.jar
+Copyright (c) 2010-2026 Sonatype, Inc. and others.
 
-ASM 9.9, BSD-3-Clause
+ASM 9.11.1, BSD-3-Clause
 https://asm.ow2.io/
 
 ASM: a very small and fast Java bytecode manipulation framework
@@ -66,7 +66,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE,  ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-Eclipse Sisu Inject 0.9.0.M4 (Nullable and Typed), Eclipse Public License 2.0
+Eclipse Sisu Inject 1.1.2 (Nullable and Typed), Eclipse Public License 2.0
 https://github.com/eclipse-sisu/sisu-project
 
 Eclipse Public License - v 2.0

@@ -15,16 +15,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.apache.maven.repository.internal.MavenRepositorySystemUtils;
 import org.eclipse.aether.ConfigurationProperties;
-import org.eclipse.aether.DefaultRepositorySystemSession;
 import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.RepositorySystemSession.CloseableSession;
+import org.eclipse.aether.RepositorySystemSession.SessionBuilder;
 import org.eclipse.aether.artifact.Artifact;
 import org.eclipse.aether.artifact.DefaultArtifact;
 import org.eclipse.aether.collection.CollectRequest;
 import org.eclipse.aether.graph.Dependency;
 import org.eclipse.aether.graph.Exclusion;
-import org.eclipse.aether.repository.LocalRepository;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.repository.RepositoryPolicy;
 import org.eclipse.aether.resolution.ArtifactRequest;
@@ -32,6 +31,8 @@ import org.eclipse.aether.resolution.ArtifactResult;
 import org.eclipse.aether.resolution.DependencyRequest;
 import org.eclipse.aether.resolution.DependencyResult;
 import org.eclipse.aether.supplier.RepositorySystemSupplier;
+import org.eclipse.aether.supplier.SessionBuilderSupplier;
+import org.eclipse.aether.transport.apache.ApacheTransporterConfigurationKeys;
 import org.eclipse.aether.util.repository.SimpleArtifactDescriptorPolicy;
 
 /** Maven Resolver boundary whose third-party implementation is relocated in the published JAR. */
@@ -69,9 +70,8 @@ public final class ShipMavenResolver {
             throw new IOException("Ship resolver requires between 1 and " + MAX_ROOTS + " unique roots");
         }
         rejectRepositoryOverrides();
-        try {
-            RepositorySystem system = repositorySystem();
-            DefaultRepositorySystemSession session = session(system, local, ResolutionMode.ONLINE);
+        try (RepositorySystem system = repositorySystem();
+             CloseableSession session = session(system, local, ResolutionMode.ONLINE)) {
             CollectRequest collect = new CollectRequest();
             for (MavenDependencyRoot root : requested) {
                 List<Exclusion> exclusions = root.exclusions().stream()
@@ -91,7 +91,7 @@ public final class ShipMavenResolver {
             List<ResolvedMavenArtifact> result = new ArrayList<>();
             for (var artifactResult : resolved.getArtifactResults()) {
                 Artifact artifact = artifactResult.getArtifact();
-                if (artifact == null || artifact.getFile() == null) {
+                if (artifact == null || artifact.getPath() == null) {
                     throw new IOException("Ship resolver returned an incomplete artifact");
                 }
                 result.add(new ResolvedMavenArtifact(
@@ -101,7 +101,7 @@ public final class ShipMavenResolver {
                                 artifact.getExtension(),
                                 artifact.getClassifier(),
                                 artifact.getVersion()),
-                        artifact.getFile().toPath()));
+                        artifact.getPath()));
                 if (result.size() > MAX_ARTIFACTS) {
                     throw new IOException("Ship resolver returned more than " + MAX_ARTIFACTS + " artifacts");
                 }
@@ -128,9 +128,8 @@ public final class ShipMavenResolver {
         List<MavenCoordinate> requested = copyExactArtifacts(artifacts);
         Objects.requireNonNull(mode, "mode must not be null");
         rejectRepositoryOverrides();
-        try {
-            RepositorySystem system = repositorySystem();
-            DefaultRepositorySystemSession session = session(system, local, mode);
+        try (RepositorySystem system = repositorySystem();
+             CloseableSession session = session(system, local, mode)) {
             List<ResolvedExactMavenArtifact> result = new ArrayList<>(requested.size());
             for (MavenCoordinate coordinate : requested) {
                 ArtifactRequest request = new ArtifactRequest(
@@ -179,10 +178,10 @@ public final class ShipMavenResolver {
         return new RepositorySystemSupplier().get();
     }
 
-    static DefaultRepositorySystemSession session(
+    static CloseableSession session(
             RepositorySystem system, Path repository, ResolutionMode mode) {
-        DefaultRepositorySystemSession session = MavenRepositorySystemUtils.newSession();
-        // Maven's utility session ignores missing and invalid descriptors by default, which can silently
+        SessionBuilder session = new SessionBuilderSupplier(system).get();
+        // Maven ignores missing and invalid descriptors by default, which can silently
         // turn a transitive graph into direct roots only. An evidence payload must fail closed instead.
         session.setArtifactDescriptorPolicy(new SimpleArtifactDescriptorPolicy(false, false));
         session.setOffline(mode == ResolutionMode.OFFLINE);
@@ -199,18 +198,18 @@ public final class ShipMavenResolver {
                 // against the fixed HTTPS Central origin.
                 ConfigurationProperties.CONNECT_TIMEOUT, 10_000,
                 ConfigurationProperties.REQUEST_TIMEOUT, 60_000,
-                ConfigurationProperties.HTTP_FOLLOW_REDIRECTS, false,
-                ConfigurationProperties.HTTP_MAX_REDIRECTS, 0,
+                ConfigurationProperties.HTTP_REDIRECT_MODE, ConfigurationProperties.RedirectMode.NONE,
                 ConfigurationProperties.HTTPS_SECURITY_MODE,
                 ConfigurationProperties.HTTPS_SECURITY_MODE_DEFAULT,
                 // Honor the JVM's standard proxy and TLS system properties so Ship
                 // resolves through the developer's configured transport (corporate
                 // proxies, custom trust stores) instead of requiring a direct route.
-                "aether.connector.http.useSystemProperties", true,
-                "aether.checksums.algorithms", "SHA-1"));
-        session.setLocalRepositoryManager(
-                system.newLocalRepositoryManager(session, new LocalRepository(repository.toFile())));
-        return session;
+                ApacheTransporterConfigurationKeys.CONFIG_PROP_USE_SYSTEM_PROPERTIES, true,
+                // Ship uses one fixed repository. Preserve its 1.x behavior independently of Maven routing files.
+                "aether.remoteRepositoryFilter.prefixes", false,
+                "aether.remoteRepositoryFilter.groupId", false,
+                "aether.checksums.checksumAlgorithms", "SHA-1"));
+        return session.withLocalRepositoryBaseDirectories(repository).build();
     }
 
     private static ResolvedMavenArtifact requireExactArtifact(
@@ -220,7 +219,7 @@ public final class ShipMavenResolver {
             throw new IOException("Ship resolver returned an incomplete exact artifact result");
         }
         Artifact artifact = result.getArtifact();
-        if (artifact == null || artifact.getFile() == null) {
+        if (artifact == null || artifact.getPath() == null) {
             throw new IOException("Ship resolver returned an incomplete exact artifact");
         }
         MavenCoordinate actual = new MavenCoordinate(
@@ -238,7 +237,7 @@ public final class ShipMavenResolver {
                 .resolve(requested.version())
                 .resolve(requested.fileName())
                 .normalize();
-        Path returned = artifact.getFile().toPath().toAbsolutePath().normalize();
+        Path returned = artifact.getPath().toAbsolutePath().normalize();
         if (!returned.equals(expected)) {
             throw new IOException("Ship resolver returned an artifact outside its exact repository path");
         }

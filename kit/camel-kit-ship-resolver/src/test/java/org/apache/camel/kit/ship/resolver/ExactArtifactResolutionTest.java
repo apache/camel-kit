@@ -15,6 +15,7 @@ import java.util.stream.IntStream;
 import org.eclipse.aether.ConfigurationProperties;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.supplier.RepositorySystemSupplier;
+import org.eclipse.aether.transport.apache.ApacheTransporterConfigurationKeys;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -103,6 +104,10 @@ class ExactArtifactResolutionTest {
         MavenCoordinate coordinate = MavenCoordinate.jar("example.test", "catalog", "1.0.0");
         byte[] cached = "cached-bytes".getBytes(StandardCharsets.UTF_8);
         seed(coordinate, "cached-bytes");
+        Path filters = Files.createDirectories(repository.resolve(".remoteRepositoryFilters"));
+        Files.writeString(filters.resolve("prefixes-camel-kit-central.txt"),
+                "## repository-prefixes/2.0\n/org/apache\n");
+        Files.writeString(filters.resolve("groupId-camel-kit-central.txt"), "org.apache\n");
 
         ResolvedExactMavenArtifact resolved = ShipMavenResolver.resolveArtifacts(
                 repository, List.of(coordinate), ShipMavenResolver.ResolutionMode.ONLINE).get(0);
@@ -114,22 +119,23 @@ class ExactArtifactResolutionTest {
     }
 
     @Test
-    void aetherCacheFillDisablesRedirectsAndHonorsJvmTransportProperties() {
-        var session = ShipMavenResolver.session(
-                new RepositorySystemSupplier().get(), repository, ShipMavenResolver.ResolutionMode.ONLINE);
-        Map<String, Object> configuration = session.getConfigProperties();
-        RemoteRepository central = new RemoteRepository.Builder(
-                "camel-kit-central", "default", "https://repo.maven.apache.org/maven2/").build();
+    void aetherCacheFillDisablesRedirectsAndHonorsJvmTransportProperties() throws Exception {
+        try (var system = new RepositorySystemSupplier().get();
+             var session = ShipMavenResolver.session(system, repository, ShipMavenResolver.ResolutionMode.ONLINE)) {
+            Map<String, Object> configuration = session.getConfigProperties();
+            RemoteRepository central = new RemoteRepository.Builder(
+                    "camel-kit-central", "default", "https://repo.maven.apache.org/maven2/").build();
 
-        assertEquals(false, configuration.get(ConfigurationProperties.HTTP_FOLLOW_REDIRECTS));
-        assertEquals(0, configuration.get(ConfigurationProperties.HTTP_MAX_REDIRECTS));
-        assertEquals(ConfigurationProperties.HTTPS_SECURITY_MODE_DEFAULT,
-                configuration.get(ConfigurationProperties.HTTPS_SECURITY_MODE));
-        assertEquals(true, configuration.get("aether.connector.http.useSystemProperties"));
-        assertEquals("SHA-1", configuration.get("aether.checksums.algorithms"));
-        // No Aether-level proxy override: transport proxying is decided by the
-        // JVM's standard proxy system properties.
-        assertNull(session.getProxySelector().getProxy(central));
+            assertEquals(ConfigurationProperties.RedirectMode.NONE,
+                    configuration.get(ConfigurationProperties.HTTP_REDIRECT_MODE));
+            assertEquals(ConfigurationProperties.HTTPS_SECURITY_MODE_DEFAULT,
+                    configuration.get(ConfigurationProperties.HTTPS_SECURITY_MODE));
+            assertEquals(true, configuration.get(ApacheTransporterConfigurationKeys.CONFIG_PROP_USE_SYSTEM_PROPERTIES));
+            assertEquals("SHA-1", configuration.get("aether.checksums.checksumAlgorithms"));
+            // No Aether-level proxy override: transport proxying is decided by the
+            // JVM's standard proxy system properties.
+            assertNull(session.getProxySelector().getProxy(central));
+        }
     }
 
     @Test
