@@ -34,7 +34,7 @@
         <snakeyaml.version>2.7</snakeyaml.version>
         <json.version>20260814</json.version>
         <slf4j.version>2.0.20</slf4j.version>
-        <quarkus.version>3.34.5</quarkus.version>
+        <quarkus.version>4.0.1</quarkus.version>
         <!-- Code quality -->
         <maven.surefire.plugin.version>3.5.5</maven.surefire.plugin.version>
     </properties>
