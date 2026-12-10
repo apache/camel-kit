@@ -1,6 +1,6 @@
-Third-party licensing for the native libraries in DJL Tokenizers 0.40.0
+Third-party licensing for the native libraries in DJL Tokenizers 0.41.0
 Source and dependency versions:
-https://github.com/deepjavalibrary/djl/tree/v0.40.0/extensions/tokenizers/rust
+https://github.com/deepjavalibrary/djl/tree/v0.41.0/extensions/tokenizers/rust
 Crate source archives: https://crates.io/api/v1/crates/<crate>/<version>/download
 
 The following notices cover dependencies for the shipped Linux, macOS and

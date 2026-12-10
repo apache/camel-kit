@@ -4,7 +4,7 @@ Vert.x. The shipped Jakarta APIs and Parsson include their respective EPL or
 EDL terms and notices in the JAR directories listed below. Their source JARs
 are available under the same coordinates on https://repo.maven.apache.org/maven2/.
 ONNX Runtime's native dependency notices are in ThirdPartyNotices.txt.
-For the DJL 0.40.0 API and Tokenizers native libraries, see META-INF/licenses/djl-tokenizers.txt
+For the DJL 0.41.0 API and Tokenizers native libraries, see META-INF/licenses/djl-tokenizers.txt
 and META-INF/licenses/mingw-w64-runtime.txt in addition to the winpthreads and
 GCC runtime licenses below. JNA 5.8.0 includes libffi under the terms reproduced in
 META-INF/licenses/jna-libffi.txt.

@@ -1,6 +1,6 @@
 # Maven coordinate	Reviewed version (* checks POM licensing)	License or section of the binary LICENSE
-ai.djl.huggingface:tokenizers	0.40.0	DJL {version}
-ai.djl:api	0.40.0	DJL {version}
+ai.djl.huggingface:tokenizers	0.41.0	DJL {version}
+ai.djl:api	0.41.0	DJL {version}
 com.aayushatharva.brotli4j:brotli4j	1.16.0	Google Brotli in Brotli4j {version}
 com.aayushatharva.brotli4j:native-linux-aarch64	1.16.0	Google Brotli in Brotli4j {version}
 com.aayushatharva.brotli4j:native-linux-armv7	1.16.0	Google Brotli in Brotli4j {version}

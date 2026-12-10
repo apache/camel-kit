@@ -47,7 +47,7 @@ PMC's determination about the combination in the release vote. If the ASF produc
 modules and the GCC runtime are not combined, the PMC should seek further guidance
 from ASF Legal Affairs before distribution.
 [ASF GCC Runtime Library Exception policy](https://www.apache.org/legal/resolved.html#gcc-exception)
-and [DJL's Windows loader](https://github.com/deepjavalibrary/djl/blob/v0.40.0/extensions/tokenizers/src/main/java/ai/djl/huggingface/tokenizers/jni/LibUtils.java).
+and [DJL's Windows loader](https://github.com/deepjavalibrary/djl/blob/v0.41.0/extensions/tokenizers/src/main/java/ai/djl/huggingface/tokenizers/jni/LibUtils.java).
 
 For Kit, install the candidate and run `python3 tools/verify_installed_plugin.py`. This resolves the published
 POM shape in an independent Maven project and checks the duplicate-pack diagnostic. Repeat the packaged migration
