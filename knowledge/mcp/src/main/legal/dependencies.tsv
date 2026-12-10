@@ -16,7 +16,7 @@ com.aayushatharva.brotli4j:service	1.16.0	Google Brotli in Brotli4j {version}
 com.github.victools:jsonschema-generator	*	Apache-2.0
 com.google.code.gson:gson	*	Apache-2.0
 com.google.errorprone:error_prone_annotations	*	Apache-2.0
-com.microsoft.onnxruntime:onnxruntime	1.19.0	ONNX Runtime {version}
+com.microsoft.onnxruntime:onnxruntime	1.32.0	ONNX Runtime {version}
 io.netty:netty-buffer	4.1.132.Final	Netty {version}
 io.netty:netty-codec	4.1.132.Final	Netty {version}
 io.netty:netty-codec-dns	4.1.132.Final	Netty {version}

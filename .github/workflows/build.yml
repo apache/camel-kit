@@ -126,6 +126,12 @@ jobs:
         run: |
           ./mvnw -B -pl kit/camel-jbang-plugin-kit -am install -DskipTests
           ./mvnw -B -pl kit/camel-kit-core,kit/camel-jbang-plugin-kit test -Dgroups=cli-compat -DfailIfNoTests=true
+      - name: Verify embeddings and reranking from the packaged Knowledge runner
+        if: matrix.java == 21
+        shell: bash
+        run: |
+          ./mvnw -B -pl knowledge/mcp -am -DskipTests package
+          java -cp knowledge/mcp/target/*-runner.jar tools/VerifyKnowledgeModels.java
       - name: Upload CLI compatibility results
         if: always()
         uses: actions/upload-artifact@v7.0.2

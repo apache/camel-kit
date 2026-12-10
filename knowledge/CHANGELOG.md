@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade ONNX Runtime to 1.32.0. On macOS, local embeddings and reranking now require Apple Silicon,
+  macOS 14 or later, and an ARM64 JVM. The ONNX Runtime JAR no longer includes Intel macOS libraries.
+
 ### Added
 
 - **Custom documentation collections** — support for building, distributing, and selecting  

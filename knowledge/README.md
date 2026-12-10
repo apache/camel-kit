@@ -21,6 +21,8 @@ its original download URL and does not support the new release-discovery or pinn
 ## Prerequisites
 
 - Java 21+
+- On macOS, local embeddings and reranking require Apple Silicon, macOS 14 or later, and an ARM64 JVM.
+  The bundled models do not support Intel Macs or an Intel JVM running under Rosetta.
 - Use the Maven wrapper at the repository root. All commands below run from that root.
 
 No Docker. No Docling. No external tokens.

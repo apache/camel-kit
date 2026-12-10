@@ -20,7 +20,7 @@ base model. The conversion repository supplies no separate license declaration.
 https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2
 https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2
 
-ONNX Runtime 1.19.0, MIT
+ONNX Runtime 1.32.0, MIT
 https://onnxruntime.ai/
 
 MIT License
