@@ -28,7 +28,7 @@
     </modules>
     <properties>
         <lucene.version>10.6.0</lucene.version>
-        <onnxruntime.version>1.19.0</onnxruntime.version>
+        <onnxruntime.version>1.32.0</onnxruntime.version>
         <djl.version>0.41.0</djl.version>
         <junit.version>5.11.4</junit.version>
         <snakeyaml.version>2.7</snakeyaml.version>
