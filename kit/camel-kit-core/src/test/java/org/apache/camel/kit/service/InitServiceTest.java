@@ -1971,6 +1971,110 @@ class InitServiceTest {
         assertFalse(config.containsKey("project.needsResolvedCore"));
     }
 
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void gitMetadataStartsNoProcessOnAnAlreadyCancelledWorker() throws Exception {
+        // Recording a cancelled baseline asks for the Git revision and dirty state. Starting Git on a thread
+        // that is already interrupted would throw out of the wait at once, carrying the interrupt away with
+        // it, so the caller would believe it was never cancelled - and the child would be left behind.
+        // Counted in the service rather than written by the script: a child that is started and destroyed in
+        // the same breath may never reach its first command, so a marker file it writes would race.
+        var starts = new java.util.concurrent.atomic.AtomicInteger();
+        InitService service = serviceUsing(controlledGit(tempDir.resolve("recording-git"), "exit 0\n"), starts);
+
+        var answer = new java.util.concurrent.atomic.AtomicReference<java.util.Optional<String>>();
+        var interruptedOnReturn = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread worker = new Thread(() -> {
+            Thread.currentThread().interrupt();
+            answer.set(service.runGit(tempDir, "rev-parse", "HEAD"));
+            interruptedOnReturn.set(Thread.currentThread().isInterrupted());
+        });
+        worker.start();
+        worker.join(java.util.concurrent.TimeUnit.SECONDS.toMillis(60));
+
+        assertFalse(worker.isAlive(), "the cancelled lookup never returned");
+        assertEquals(0, starts.get(), "Git must not be started at all on a worker that is already cancelled");
+        assertTrue(answer.get().isEmpty(), "a cancelled lookup has no revision to report");
+        assertTrue(interruptedOnReturn.get(), "the worker returned with its interrupt cleared");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void gitMetadataCancelledWhileRunningStopsItsChildAndKeepsTheInterrupt() throws Exception {
+        // The other half: the cancellation lands while Git is already running. The wait throws the interrupt
+        // away on its way out, and the child outlives the request that started it unless it is destroyed too.
+        Path pid = tempDir.resolve("git-pid");
+        var starts = new java.util.concurrent.atomic.AtomicInteger();
+        // The script finds the pid file beside itself rather than being handed the path: a temporary
+        // directory is free to hold an apostrophe, which would end the quoting if it were pasted in here.
+        // exec keeps the pid the shell published, so the handle below is the process actually sleeping.
+        InitService service = serviceUsing(controlledGit(tempDir.resolve("slow-git"), """
+                pidfile="${0%/*}/git-pid"
+                echo $$ > "$pidfile.tmp"
+                mv "$pidfile.tmp" "$pidfile"
+                exec sleep 120
+                """), starts);
+
+        var answer = new java.util.concurrent.atomic.AtomicReference<java.util.Optional<String>>();
+        var interruptedOnReturn = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread worker = new Thread(() -> {
+            answer.set(service.runGit(tempDir, "rev-parse", "HEAD"));
+            interruptedOnReturn.set(Thread.currentThread().isInterrupted());
+        });
+        worker.start();
+        ProcessHandle child = null;
+        try {
+            assertTrue(awaitFile(pid), () -> "Git never started: " + pid);
+            child = ProcessHandle.of(Long.parseLong(Files.readString(pid).trim())).orElse(null);
+            worker.interrupt();
+            worker.join(java.util.concurrent.TimeUnit.SECONDS.toMillis(60));
+
+            assertFalse(worker.isAlive(), "the cancelled lookup never returned");
+            long exitDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            while (child != null && child.isAlive() && System.nanoTime() < exitDeadline) {
+                Thread.onSpinWait();
+            }
+            assertFalse(child != null && child.isAlive(), "the Git lookup outlived the cancelled request");
+            assertTrue(answer.get().isEmpty(), "a cancelled lookup has no revision to report");
+            assertTrue(interruptedOnReturn.get(),
+                    "the wait threw the interrupt away and nothing put it back");
+            assertEquals(1, starts.get(), "the lookup under test is the one that was cancelled");
+        } finally {
+            worker.interrupt();
+            if (child != null && child.isAlive()) {
+                // A failing assertion must not leave the stand-in sleeping for two minutes behind the test.
+                child.destroyForcibly();
+            }
+        }
+    }
+
+    /** An executable stand-in for Git, so a test can see whether Git ran at all and when it stopped. */
+    private Path controlledGit(Path script, String body) throws IOException {
+        Files.writeString(script, "#!/bin/sh\n" + body);
+        script.toFile().setExecutable(true);
+        return script;
+    }
+
+    /** An init service whose Git metadata lookups run the given executable, counting every one it starts. */
+    private InitService serviceUsing(Path git, java.util.concurrent.atomic.AtomicInteger starts) {
+        return new InitService() {
+            @Override
+            List<String> gitCommand(Path projectRoot, String... args) {
+                starts.incrementAndGet();
+                return List.of(git.toString());
+            }
+        };
+    }
+
+    /** True once the file is published. Only a rename publishes one atomically, so this never sees it empty. */
+    private boolean awaitFile(Path file) {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        while (!Files.isRegularFile(file) && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        return Files.isRegularFile(file);
+    }
+
     private static String minimalCamelPom(String camelVersion) {
         return String.format(java.util.Locale.ROOT, """
                 <?xml version="1.0" encoding="UTF-8"?>

@@ -5,6 +5,7 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -23,6 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -1067,9 +1071,8 @@ class InitCommandTest {
         assertEquals(0, command.doCall(), printer.output());
 
         assertTrue(Files.isRegularFile(invocation), "The reactor wrapper must be the one that runs");
-        String arguments = Files.readString(invocation);
-        assertTrue(arguments.contains("-pl reporting"), () -> "Must select the module: " + arguments);
-        assertTrue(arguments.contains("-am"), () -> "Must build what the module depends on: " + arguments);
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
+                "Must select the module and build what it depends on");
 
         // Validation re-runs the tests from the initialized workspace and builds [module:]class#method against it.
         // A baseline that names the same test differently reads there as a test that disappeared.
@@ -1098,7 +1101,7 @@ class InitCommandTest {
         InitCommand command = initCommand(workspace, printer);
         command.recordBaseline = true;
         assertEquals(0, command.doCall(), printer.output());
-        assertEquals(List.of("test -B -q -pl reporting -am"), Files.readAllLines(invocation));
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation));
         assertEquals("failed", baselineResults(workspace).path("tests")
                 .path("reporting:example.BillingTest#billingBaseline").path("status").asText());
     }
@@ -1122,9 +1125,9 @@ class InitCommandTest {
             assertEquals(0, command.doCall(), printer.output());
 
             assertEquals(List.of(selectedLast
-                    ? "test -B -q -pl reporting -am"
-                    : "-f reporting/pom.xml test -B -q"),
-                    Files.readAllLines(invocation),
+                    ? reactorInvocation("reporting")
+                    : standaloneInvocation("reporting")),
+                    wrapperInvocations(invocation),
                     "the later profile names " + (selectedLast ? "the selected module" : "another module"));
         }
     }
@@ -1175,8 +1178,488 @@ class InitCommandTest {
         command.recordBaseline = true;
         assertEquals(0, command.doCall(), printer.output());
 
-        assertEquals(List.of("test -B -q -pl reporting -am"), Files.readAllLines(invocation),
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
                 "the configured override names the selected module");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aCommentInMavenConfigIsNotAnOverride(@TempDir Path tempDir) throws Exception {
+        // Maven reads maven.config one argument per line and ignores a line beginning with '#'. An example
+        // written inside a comment is documentation, not a definition, and the POM's own value still stands.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("commented"), "<scope>test</scope>",
+                "<app.dir>reporting</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(Files.createDirectories(workspace.resolve(".mvn")).resolve("maven.config"),
+                "# Use -Dapp.dir=other-app to select the alternate application\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
+                "a commented-out example must not select another module");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aConfiguredModulePathKeepsTheSpacesInsideIt(@TempDir Path tempDir) throws Exception {
+        // One argument per line, taken verbatim: the value runs to the end of the line, so a directory whose
+        // name contains a space is named in full. Cutting it at the first space would miss the module entirely.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("spaced"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Files.move(workspace.resolve("reporting"), workspace.resolve("reporting team"));
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(Files.createDirectories(workspace.resolve(".mvn")).resolve("maven.config"),
+                "-Dapp.dir=reporting team\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting team/target/surefire-reports"),
+                false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting team")), wrapperInvocations(invocation),
+                "the module path must keep the space the project gave it");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting team:example.BillingTest#billingBaseline"),
+                results::toString);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-D", "--define"})
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aDefinitionOnTheLineBelowItsOptionIsStillAnOverride(String option, @TempDir Path tempDir) throws Exception {
+        // Maven's -D and --define take a separate value, and one argument per line lets a project write the
+        // option and its definition on consecutive lines. Maven applies that override, so membership has to see
+        // it too; reading each line in isolation would leave the module looking like a non-member.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("separated"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(Files.createDirectories(workspace.resolve(".mvn")).resolve("maven.config"),
+                option + "\napp.dir=reporting\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
+                option + " with its definition on the next line must select the module Maven selects");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"app.dir=reporting team", "\"app.dir=reporting team\"", "app.dir =reporting team"})
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aSeparateDefinitionIsReadTheWayMavenReadsIt(String definition, @TempDir Path tempDir) throws Exception {
+        // Maven drops the double quotes a project wraps a definition in and trims the property name, but keeps the
+        // value exactly as written. Taking the line literally would leave a quote in the name or look up "app.dir "
+        // and find no override at all, and trimming the value would lose the space the directory name contains.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("separate"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Files.move(workspace.resolve("reporting"), workspace.resolve("reporting team"));
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(Files.createDirectories(workspace.resolve(".mvn")).resolve("maven.config"),
+                "--define\n" + definition + "\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting team/target/surefire-reports"),
+                false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting team")), wrapperInvocations(invocation),
+                () -> "Maven applies the definition " + definition + ", so membership must see it too");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting team:example.BillingTest#billingBaseline"),
+                results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aCommentIsNotEndedByAUnicodeLineSeparator(@TempDir Path tempDir) throws Exception {
+        // Maven ends an entry at a carriage return or a newline, so U+2028 inside a comment is a character in the
+        // comment. Splitting on every Unicode line break would end the comment there and read the rest of the
+        // sentence as a real override, which is the very mistake the comment was written to describe.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("separator"), "<scope>test</scope>",
+                "<app.dir>reporting</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(Files.createDirectories(workspace.resolve(".mvn")).resolve("maven.config"),
+                // (char) 0x2028 is U+2028 LINE SEPARATOR, named rather than embedded so it stays visible.
+                "# Use" + (char) 0x2028 + "-Dapp.dir=other-app to select the alternate application\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
+                "a line separator inside a comment does not start a new argument");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // The archive name carries the version, so a directory naming another one does not change the reading,
+            // and a mirror that renamed the archive names no version at all.
+            "3.6.3,  reactor,    https://repo.maven.apache.org/.../apache-maven/3.6.3/apache-maven-3.6.3-bin.zip, none",
+            "3.9.9,  standalone, https://repo.maven.apache.org/.../apache-maven/3.9.9/apache-maven-3.9.9-bin.zip, none",
+            "3.6.3,  reactor,    https://mirror.example.com/apache-maven-3.10-mirror/apache-maven-3.6.3-bin.zip, none",
+            // The archive name says nothing and the two readings disagree, so only the wrapper can settle it.
+            "unnamed,reactor,    https://mirror.example.com/apache-maven-3.6.3/maven-bin.zip,                    3.6.3"
+    })
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void mavenConfigIsReadTheWayTheProjectsOwnWrapperReadsIt(
+            String wrapperVersion, String selection, String distributionUrl, String reportedVersion,
+            @TempDir Path tempDir)
+            throws Exception {
+        // One argument per line arrived in Maven 3.9.0. A project pinned to an older wrapper can put two options
+        // on one line, and that wrapper splits them on whitespace and applies the override — so the reactor is
+        // what it builds. Reading its file the modern way would take the whole line as one unknown argument,
+        // drop the override, and cost that project the sibling its test needs.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("wrapper"),
+                "<scope>test</scope>", "<app.dir>other-app</app.dir>");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        declareWrapperDistribution(workspace, distributionUrl);
+        Files.writeString(workspace.resolve(".mvn/maven.config"), "-B -Dapp.dir=reporting\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), false,
+                "none".equals(reportedVersion) ? null : "Apache Maven " + reportedVersion + " (deadbeef)");
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of("reactor".equals(selection)
+                ? reactorInvocation("reporting")
+                : standaloneInvocation("reporting")),
+                wrapperInvocations(invocation),
+                () -> "a " + wrapperVersion + " wrapper decides whether that line holds one argument or two");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void quotesAroundAWholeOptionAreNotPartOfIt(@TempDir Path tempDir) throws Exception {
+        // Maven removes a pair of double quotes wrapping a whole argument before it decides what the argument is,
+        // so "-Dapp.dir=reporting team" is the same override as -Dapp.dir=reporting team. Looking for -D at the
+        // very start would see the quote instead, read no override, and leave the module out of the reactor.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("quoted-option"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Files.move(workspace.resolve("reporting"), workspace.resolve("reporting team"));
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(workspace.resolve(".mvn/maven.config"), "\"-Dapp.dir=reporting team\"\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting team/target/surefire-reports"),
+                false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting team")), wrapperInvocations(invocation),
+                "the quotes wrap the option, and the space inside the value is still part of it");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting team:example.BillingTest#billingBaseline"),
+                results::toString);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3.9.1", "3.9.3"})
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aCommentLineIsOnlyACommentFromThreeNineThree(String wrapperVersion, @TempDir Path tempDir) throws Exception {
+        // One argument per line arrived in 3.9.0, but a line beginning with # only became a comment in 3.9.3.
+        // Between them Maven hands that line to the option parser like any other, so a preceding --define consumes
+        // it and the next line stays a real override. Treating # as a comment for 3.9.1 would instead feed the
+        // override itself to --define, lose it, and cost the project the reactor.
+        boolean commentsSupported = "3.9.3".equals(wrapperVersion);
+        // 3.9.3 removes the #flag line, leaving --define immediately before another option, which Maven rejects
+        // with "Missing argument for option: D" without running anything. So that version gets a file it can
+        // parse: the comment is ignored and the override below it stands. On 3.9.1 all three lines are arguments,
+        // --define consumes #flag, and the override below it stands for a different reason.
+        String configuration = commentsSupported
+                ? "# Example: --define app.dir=other-app\n-Dapp.dir=reporting\n"
+                : "--define\n#flag\n-Dapp.dir=reporting\n";
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("comments"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        declareWrapper(workspace, wrapperVersion);
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(workspace.resolve(".mvn/maven.config"), configuration);
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
+                () -> "on " + wrapperVersion + " this file overrides app.dir, so the reactor builds the module");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aConfigurationMavenRefusesRecordsNoBaseline(@TempDir Path tempDir) throws Exception {
+        // Whether --define before another option is a definition is Maven's judgement, not Kit's: a leading dash
+        // cannot tell the valid name -my.property from the option -X. Maven refuses this file on every
+        // invocation, so no test runs whichever command Kit picks, and the baseline says so rather than
+        // guessing. Pre-empting the refusal here would only risk discarding an override Maven does apply.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("refused-config"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(workspace.resolve(".mvn/maven.config"),
+                "--define\n-X\n-Dapp.dir=reporting\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        // Maven rejects the configuration on every invocation, so no test ever runs, whichever command Kit picks.
+        Files.writeString(workspace.resolve("mvnw"), """
+                #!/bin/sh
+                { echo 'INVOCATION_MARKER'; printf '%s\\n' "$@"; } >> 'INVOCATION_PLACEHOLDER'
+                echo '[ERROR] Missing argument for option: D' >&2
+                exit 1
+                """
+                .replace("INVOCATION_MARKER", INVOCATION_MARKER)
+                .replace("INVOCATION_PLACEHOLDER", invocation.toString()));
+        workspace.resolve("mvnw").toFile().setExecutable(true);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        List<List<String>> attempts = wrapperInvocations(invocation);
+        assertEquals(1, attempts.size(),
+                () -> "Maven refuses the file, so there is nothing to retry: " + attempts);
+        var results = baselineResults(workspace);
+        assertEquals("not_run", results.get("status").asText(), results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void cancellingInitStopsTheVersionProbeBeforeAnyTestBuild(@TempDir Path tempDir) throws Exception {
+        // The TUI cancels with Future.cancel(true). Catching the interrupt as "no version" would carry on and
+        // start a test build the caller no longer wants, leaving the probe running behind it. The probe has to
+        // die with the request, and nothing may be launched after it.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("cancelled"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        declareWrapperDistribution(workspace, "https://mirror.example.com/maven/maven-bin.zip");
+        Files.writeString(workspace.resolve(".mvn/maven.config"), "-B -Dapp.dir=reporting\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        Path probePid = workspace.resolve("version-probe.pid");
+        // --version blocks until it is killed, which is how a wrapper downloading its distribution behaves.
+        // The pid is published by rename: a reader that waits only for the file to exist would otherwise be
+        // able to open it after the shell created it and before the echo had written anything into it.
+        Files.writeString(workspace.resolve("mvnw"), """
+                #!/bin/sh
+                case "$1" in
+                    --version)
+                        echo $$ > 'PID_PLACEHOLDER.tmp'
+                        mv 'PID_PLACEHOLDER.tmp' 'PID_PLACEHOLDER'
+                        sleep 120
+                        exit 0
+                        ;;
+                esac
+                { echo 'INVOCATION_MARKER'; printf '%s\\n' "$@"; } >> 'INVOCATION_PLACEHOLDER'
+                exit 0
+                """
+                .replace("PID_PLACEHOLDER", probePid.toString())
+                .replace("INVOCATION_MARKER", INVOCATION_MARKER)
+                .replace("INVOCATION_PLACEHOLDER", invocation.toString()));
+        workspace.resolve("mvnw").toFile().setExecutable(true);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        // Read on the worker itself, before anything else can interrupt that thread again.
+        var interruptedOnReturn = new java.util.concurrent.atomic.AtomicBoolean();
+        var returned = new java.util.concurrent.CountDownLatch(1);
+        try {
+            var running = executor.submit((java.util.concurrent.Callable<Integer>) () -> {
+                try {
+                    return command.doCall();
+                } finally {
+                    interruptedOnReturn.set(Thread.currentThread().isInterrupted());
+                    returned.countDown();
+                }
+            });
+            long probeDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            while (!Files.isRegularFile(probePid) && System.nanoTime() < probeDeadline) {
+                Thread.onSpinWait();
+            }
+            assertTrue(Files.isRegularFile(probePid), "the wrapper never reached --version");
+            long pid = Long.parseLong(Files.readString(probePid).trim());
+            running.cancel(true);
+
+            long exitDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            while (ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)
+                    && System.nanoTime() < exitDeadline) {
+                Thread.onSpinWait();
+            }
+            assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false),
+                    "the version probe outlived the cancelled request");
+
+            // Wait for the worker to actually return before judging what it launched. Checking straight after
+            // the probe dies would pass whether or not the cancellation was honoured. The latch, not
+            // shutdownNow, is what waits here: interrupting the thread again would forge the flag below.
+            assertTrue(returned.await(60, java.util.concurrent.TimeUnit.SECONDS),
+                    "the cancelled init worker never returned");
+            assertFalse(Files.exists(invocation),
+                    () -> "a cancelled init must not start a test build: " + invocation);
+            assertTrue(interruptedOnReturn.get(),
+                    "the worker returned with its interrupt cleared, so the caller cannot tell it was cancelled");
+            var results = baselineResults(workspace);
+            assertEquals("not_run", results.get("status").asText(), results::toString);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aPropertyNameMayBeginWithADash(@TempDir Path tempDir) throws Exception {
+        // Maven takes -my.property=true as the definition --define was waiting for, and applies the override on
+        // the line after it. Refusing every dash-prefixed definition would discard that override and send a
+        // sibling-dependent test off to build its own POM alone.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("dashed-name"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        declareWrapper(workspace, "3.10.2");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        Files.writeString(workspace.resolve(".mvn/maven.config"),
+                "--define\n-my.property=true\n-Dapp.dir=reporting\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), false);
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
+                "a dash-prefixed property name is a definition, and the override below it still applies");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aQuietWrapperStillReportsItsVersion(@TempDir Path tempDir) throws Exception {
+        // A project whose maven.config carries -q gets a bare number from its own --version, with no banner. That
+        // is still the answer: this one is 3.8.8, which splits the line on whitespace and applies the override,
+        // so the reactor builds the unpublished sibling the test needs. Reading only the banner would miss it.
+        Path workspace = writeScopeInheritingReactor(tempDir.resolve("quiet"), "<scope>test</scope>",
+                "<app.dir>other-app</app.dir>");
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom,
+                Files.readString(pom).replace("<module>reporting</module>", "<module>${app.dir}</module>"));
+        declareWrapperDistribution(workspace, "https://mirror.example.com/maven/maven-bin.zip");
+        Files.writeString(workspace.resolve(".mvn/maven.config"), "-q -Dapp.dir=reporting\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), false,
+                "3.8.8");
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(reactorInvocation("reporting")), wrapperInvocations(invocation),
+                "a quiet wrapper answers with the version alone, and it is still 3.8.8");
+        var results = baselineResults(workspace);
+        assertEquals("passed", results.get("status").asText(), results::toString);
+        assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void aRenamedModernWrapperStillKeepsAnIndependentApplicationOnItsOwnPom(@TempDir Path tempDir) throws Exception {
+        // A mirror renamed the archive, so the two readings disagree: read as whitespace, the example inside the
+        // comment becomes a real override and the application looks like a reactor module. Selecting it would send
+        // Maven into the module that is not checked out, where it stops before it can report an unknown selector,
+        // so the standalone retry never runs and a passing test is recorded as not_run. The wrapper itself settles
+        // it — asking costs one --version, which reads no reactor and works in this partial checkout.
+        Path workspace = writeApplicationBesideReactor(tempDir.resolve("renamed-modern"));
+        Path pom = workspace.resolve("pom.xml");
+        Files.writeString(pom, Files.readString(pom)
+                .replace("<module>orders</module>", "<module>${app.dir}</module><module>archive</module>")
+                .replace("<dependencyManagement>",
+                        "<properties><app.dir>orders</app.dir></properties><dependencyManagement>"));
+        declareWrapperDistribution(workspace, "https://mirror.example.com/maven/maven-bin.zip");
+        Files.writeString(Files.createDirectories(workspace.resolve(".mvn")).resolve("maven.config"),
+                "# Example: --define app.dir=reporting\n");
+        Path invocation = workspace.resolve("mvnw-invocation.txt");
+        writeRecordingWrapper(workspace, invocation, workspace.resolve("reporting/target/surefire-reports"), true,
+                "Apache Maven 3.9.3 (deadbeef)");
+
+        CapturingPrinter printer = new CapturingPrinter();
+        InitCommand command = initCommand(workspace, printer);
+        command.recordBaseline = true;
+        assertEquals(0, command.doCall(), printer.output());
+
+        assertEquals(List.of(standaloneInvocation("reporting")), wrapperInvocations(invocation),
+                "the wrapper reports 3.9.3, so the example stays a comment and the application keeps its own POM");
         var results = baselineResults(workspace);
         assertEquals("passed", results.get("status").asText(), results::toString);
         assertTrue(results.path("tests").has("reporting:example.BillingTest#billingBaseline"), results::toString);
@@ -1202,7 +1685,7 @@ class InitCommandTest {
         command.recordBaseline = true;
         assertEquals(0, command.doCall(), printer.output());
 
-        assertEquals(List.of("-f reporting/pom.xml test -B -q"), Files.readAllLines(invocation),
+        assertEquals(List.of(standaloneInvocation("reporting")), wrapperInvocations(invocation),
                 "a known non-member is built from its own POM, once");
         var results = baselineResults(workspace);
         assertEquals("passed", results.get("status").asText(), results::toString);
@@ -1230,11 +1713,11 @@ class InitCommandTest {
             command.recordBaseline = true;
             assertEquals(0, command.doCall(), printer.output());
 
-            List<String> commands = Files.readAllLines(invocation);
+            List<List<String>> commands = wrapperInvocations(invocation);
             assertEquals(active ? 1 : 2, commands.size(), commands::toString);
-            assertTrue(commands.getFirst().contains("-pl reporting -am"), commands::toString);
+            assertEquals(reactorInvocation("reporting"), commands.getFirst(), commands::toString);
             if (!active) {
-                assertTrue(commands.getLast().contains("-f reporting/pom.xml"), commands::toString);
+                assertEquals(standaloneInvocation("reporting"), commands.getLast(), commands::toString);
             }
             var results = baselineResults(workspace);
             assertEquals("passed", results.path("status").asText(), results::toString);
@@ -1256,9 +1739,10 @@ class InitCommandTest {
         command.recordBaseline = true;
         assertEquals(0, command.doCall(), printer.output());
 
-        String arguments = Files.readString(invocation);
-        assertFalse(arguments.contains("-pl"), () -> "The module is not in the reactor: " + arguments);
-        assertTrue(arguments.contains("-f reporting/pom.xml"),
+        List<List<String>> arguments = wrapperInvocations(invocation);
+        assertFalse(arguments.stream().anyMatch(a -> a.contains("-pl")),
+                () -> "The module is not in the reactor: " + arguments);
+        assertEquals(standaloneInvocation("reporting"), arguments.getLast(),
                 () -> "An independent project is built from its own POM: " + arguments);
 
         var results = baselineResults(workspace);
@@ -1304,9 +1788,21 @@ class InitCommandTest {
     private static void writeRecordingWrapper(
             Path wrapperDir, Path invocation, Path reports, boolean rejectProjectSelection)
             throws Exception {
+        writeRecordingWrapper(wrapperDir, invocation, reports, rejectProjectSelection, null);
+    }
+
+    /**
+     * As above, and able to answer {@code --version} with exactly the line given — the full banner, or the bare number
+     * a quiet Maven prints. That is the only way to learn which Maven a renamed distribution actually is; a null answer
+     * is a wrapper that cannot say. The answer is not recorded as an invocation, because asking is not running a build.
+     */
+    private static void writeRecordingWrapper(
+            Path wrapperDir, Path invocation, Path reports, boolean rejectProjectSelection, String versionAnswer)
+            throws Exception {
         Files.writeString(wrapperDir.resolve("mvnw"), """
                 #!/bin/sh
-                echo "$@" >> 'INVOCATION_PLACEHOLDER'
+                case "$1" in --version|-v) VERSION_PLACEHOLDER ;; esac
+                { echo 'INVOCATION_MARKER'; printf '%s\\n' "$@"; } >> 'INVOCATION_PLACEHOLDER'
                 REJECT_PLACEHOLDER
                 mkdir -p 'REPORTS_PLACEHOLDER'
                 cat > 'REPORTS_PLACEHOLDER/TEST-example.BillingTest.xml' <<'XML'
@@ -1316,6 +1812,10 @@ class InitCommandTest {
                 XML
                 exit 0
                 """
+                .replace("VERSION_PLACEHOLDER", versionAnswer == null
+                        ? "exit 1"
+                        : "echo '" + versionAnswer + "'; exit 0")
+                .replace("INVOCATION_MARKER", INVOCATION_MARKER)
                 .replace("INVOCATION_PLACEHOLDER", invocation.toString())
                 .replace("REPORTS_PLACEHOLDER", reports.toString())
                 .replace("REJECT_PLACEHOLDER", rejectProjectSelection
@@ -1324,6 +1824,50 @@ class InitCommandTest {
                           + "exit 1 ;; esac"
                         : ""));
         wrapperDir.resolve("mvnw").toFile().setExecutable(true);
+    }
+
+    /** Pins the Maven a project builds with, the way a wrapper declares it: the archive name carries the version. */
+    private static void declareWrapper(Path workspace, String version) throws Exception {
+        declareWrapperDistribution(workspace, String.format(Locale.ROOT,
+                "https\\://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/%1$s/apache-maven-%1$s-bin.zip",
+                version));
+    }
+
+    /** Pins the exact distribution URL, for the mirrors and rewritten archive names a project may really use. */
+    private static void declareWrapperDistribution(Path workspace, String url) throws Exception {
+        Files.writeString(Files.createDirectories(workspace.resolve(".mvn/wrapper"))
+                .resolve("maven-wrapper.properties"), "distributionUrl=" + url + "\n");
+    }
+
+    /** Starts each recorded invocation. No Maven argument looks like this, so it cannot be mistaken for one. */
+    private static final String INVOCATION_MARKER = "=== invocation ===";
+
+    /** Selecting a module in the reactor the wrapper builds. The module path is one argument, spaces and all. */
+    private static List<String> reactorInvocation(String module) {
+        return List.of("test", "-B", "-q", "-pl", module, "-am");
+    }
+
+    /** Building a module's own POM, which is what Kit falls back to when the module is in no reactor. */
+    private static List<String> standaloneInvocation(String module) {
+        return List.of("-f", module + "/pom.xml", "test", "-B", "-q");
+    }
+
+    /**
+     * The argument lists the recording wrapper was given, one entry per argument. Joining them would read the same
+     * whether the module path {@code reporting team} arrived as one argument or as two, which is the difference between
+     * the reactor building the module and Maven never finding it.
+     */
+    private static List<List<String>> wrapperInvocations(Path invocation) throws Exception {
+        List<List<String>> invocations = new ArrayList<>();
+        for (String line : Files.readAllLines(invocation)) {
+            if (line.equals(INVOCATION_MARKER)) {
+                invocations.add(new ArrayList<>());
+            } else {
+                assertFalse(invocations.isEmpty(), () -> "an argument recorded before any invocation: " + line);
+                invocations.getLast().add(line);
+            }
+        }
+        return invocations;
     }
 
     /**
