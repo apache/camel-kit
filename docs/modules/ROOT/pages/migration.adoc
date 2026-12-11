@@ -70,7 +70,7 @@ xref:getting-started.adoc#init[Create a project].
 [[target-profile]]
 == Select the destination
 
-`/camel-migrate` keeps the source versions that init found in `project.*`. If modules use different runtimes,
+`/camel-migrate` keeps the source versions that init found in `+project.*+`. If modules use different runtimes,
 core versions or BOMs, choose the destination for the affected modules. The workflow saves that selection in
 `target.*` in `.camel-kit/config.properties`. Both direct and planned migrations use it.
 
@@ -213,7 +213,7 @@ The agent records flow-specific requirements and technical decisions in four art
 | Business logic supported by the inspected source evidence, per flow, plus the `Migration Strategy` decision
 
 | `migration-analysis.md`
-| Behavioral assumptions, evidence gaps and source-retirement findings with stable IDs (`MIG-###`, `SRC-###`) and
+| Behavioral assumptions, evidence gaps and source-retirement findings with stable IDs (`+MIG-###+`, `SRC-###`) and
   a `Confirmed`, `Inferred` or `Unknown` status for each
 
 | `design-spec.md`
