@@ -233,6 +233,40 @@
                     <artifactId>maven-jar-plugin</artifactId>
                     <version>${maven.jar.plugin.version}</version>
                 </plugin>
+                <plugin>
+                    <groupId>com.mycila</groupId>
+                    <artifactId>license-maven-plugin</artifactId>
+                    <version>5.1.2</version>
+                    <configuration>
+                        <skip>${format.skip}</skip>
+                        <licenseSets>
+                            <licenseSet>
+                                <header>${maven.multiModuleProjectDirectory}/header.txt</header>
+                                <includes>
+                                    <include>**/src/main/java/**/*.java</include>
+                                    <include>**/src/test/java/**/*.java</include>
+                                    <include>**/src/main/groovy/**/*.groovy</include>
+                                    <include>**/src/test/groovy/**/*.groovy</include>
+                                    <include>**/src/main/jbang/**/*.java</include>
+                                    <include>**/src/build-tools/**/*.java</include>
+                                    <include>**/src/it/**/*.java</include>
+                                    <include>**/dist/**/*.java</include>
+                                    <include>tools/**/*.java</include>
+                                </includes>
+                                <excludes>
+                                    <!-- Test fixtures and sample projects used as parser/workflow
+                                         input are data, not ASF source: never add headers there. -->
+                                    <exclude>**/src/main/resources/**</exclude>
+                                    <exclude>**/src/test/resources/**</exclude>
+                                </excludes>
+                            </licenseSet>
+                        </licenseSets>
+                        <mapping>
+                            <java>SLASHSTAR_STYLE</java>
+                            <groovy>SLASHSTAR_STYLE</groovy>
+                        </mapping>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>
@@ -263,6 +297,19 @@
                         <executions>
                             <execution>
                                 <id>format</id>
+                                <goals>
+                                    <goal>format</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>com.mycila</groupId>
+                        <artifactId>license-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>license-format</id>
+                                <phase>process-sources</phase>
                                 <goals>
                                     <goal>format</goal>
                                 </goals>
@@ -307,6 +354,19 @@
                                 <phase>validate</phase>
                                 <goals>
                                     <goal>validate</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>com.mycila</groupId>
+                        <artifactId>license-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>license-check</id>
+                                <phase>validate</phase>
+                                <goals>
+                                    <goal>check</goal>
                                 </goals>
                             </execution>
                         </executions>
